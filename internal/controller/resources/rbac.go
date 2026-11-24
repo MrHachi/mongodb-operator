@@ -61,8 +61,46 @@ func (e *KubernetesResources) EnsureInstanceManagerRBAC(ctx context.Context, mon
 		return fmt.Errorf("ensure instance-manager ServiceAccount: %w", err)
 	}
 
-	bindings := e.kubeClient.RbacV1().ClusterRoleBindings()
 	name := account.Name
+	role := &rbacv1.Role{
+		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: mongodb.Namespace, Labels: Labels(mongodb)},
+		Rules: []rbacv1.PolicyRule{{
+			APIGroups: []string{"coordination.k8s.io"},
+			Resources: []string{"leases"},
+			Verbs:     []string{"get", "create", "update"},
+		}},
+	}
+	if err := ctrl.SetControllerReference(mongodb, role, e.scheme); err != nil {
+		return fmt.Errorf("set owner reference on instance-manager Role: %w", err)
+	}
+
+	if err := ensureResource(ctx, e.client, role, func(existing, desired *rbacv1.Role) error {
+		existing.Rules = desired.Rules
+		return e.reconcileOwnedMetadata(existing, desired)
+	}); err != nil {
+		return fmt.Errorf("ensure instance-manager Role: %w", err)
+	}
+
+	roleBinding := &rbacv1.RoleBinding{
+		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: mongodb.Namespace, Labels: Labels(mongodb)},
+		RoleRef:    rbacv1.RoleRef{APIGroup: rbacv1.GroupName, Kind: "Role", Name: name},
+		Subjects:   []rbacv1.Subject{{Kind: "ServiceAccount", Name: account.Name, Namespace: account.Namespace}},
+	}
+	if err := ctrl.SetControllerReference(mongodb, roleBinding, e.scheme); err != nil {
+		return fmt.Errorf("set owner reference on instance-manager RoleBinding: %w", err)
+	}
+
+	if err := ensureResource(ctx, e.client, roleBinding, func(existing, desired *rbacv1.RoleBinding) error {
+		if existing.RoleRef != desired.RoleRef {
+			return fmt.Errorf("instance-manager RoleBinding %q references unexpected role %q", name, existing.RoleRef.Name)
+		}
+		existing.Subjects = desired.Subjects
+		return e.reconcileOwnedMetadata(existing, desired)
+	}); err != nil {
+		return fmt.Errorf("ensure instance-manager RoleBinding: %w", err)
+	}
+
+	bindings := e.kubeClient.RbacV1().ClusterRoleBindings()
 	desired := &rbacv1.ClusterRoleBinding{
 		ObjectMeta: metav1.ObjectMeta{
 			Name: name,
@@ -97,7 +135,8 @@ func (e *KubernetesResources) EnsureInstanceManagerRBAC(ctx context.Context, mon
 }
 
 // DeleteInstanceManagerRBAC removes the cluster-scoped binding. Kubernetes
-// garbage-collects the namespaced ServiceAccount through its MongoDB owner reference.
+// garbage-collects the namespaced ServiceAccount, Role, and RoleBinding through
+// their MongoDB owner references.
 func (e *KubernetesResources) DeleteInstanceManagerRBAC(ctx context.Context, mongodb *dbv1beta1.MongoDB) error {
 	if e.kubeClient == nil {
 		return fmt.Errorf("kubernetes client is not configured")
