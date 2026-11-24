@@ -40,12 +40,15 @@ func (r *MongoDBReconciler) reconcileInitializing(ctx context.Context, mongodb *
 	kubeResources := r.kubernetesResources()
 	log := logf.FromContext(ctx)
 	log.Info("Reconciling initialization phase", "name", mongodb.Name)
-	if err := kubeResources.EnsureInstanceManagerBinding(ctx, mongodb); err != nil {
-		return ctrl.Result{}, fmt.Errorf("ensure instance-manager permissions: %w", err)
+
+	if err := kubeResources.EnsureInstanceManagerRBAC(ctx, mongodb); err != nil {
+		return ctrl.Result{}, fmt.Errorf("ensure instance-manager RBAC: %w", err)
 	}
+
 	if err := kubeResources.EnsureInstanceManagerCredentialsSecret(ctx, mongodb); err != nil {
 		return ctrl.Result{}, fmt.Errorf("ensure instance-manager credentials: %w", err)
 	}
+
 	if err := r.transitionInitializing(ctx, mongodb, dbv1beta1.ProgressReasonDiscoveringCluster); err != nil {
 		return ctrl.Result{}, err
 	}

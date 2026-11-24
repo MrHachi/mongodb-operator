@@ -56,12 +56,15 @@ func (r *MongoDBReconciler) reconcileProgressing(ctx context.Context, mongodb *d
 	if err := r.transitionProgressing(ctx, mongodb, dbv1beta1.PhaseProgressing, dbv1beta1.ProgressReasonReconcilingMembers); err != nil {
 		return ctrl.Result{}, err
 	}
-	if err := kubeResources.EnsureInstanceManagerBinding(ctx, mongodb); err != nil {
-		return ctrl.Result{}, fmt.Errorf("ensure instance-manager permissions: %w", err)
+
+	if err := kubeResources.EnsureInstanceManagerRBAC(ctx, mongodb); err != nil {
+		return ctrl.Result{}, fmt.Errorf("ensure instance-manager RBAC: %w", err)
 	}
+
 	if err := kubeResources.EnsureInstanceManagerCredentialsSecret(ctx, mongodb); err != nil {
 		return ctrl.Result{}, fmt.Errorf("ensure instance-manager credentials: %w", err)
 	}
+
 	if err := kubeResources.EnsureHeadlessService(ctx, mongodb); err != nil {
 		return ctrl.Result{}, fmt.Errorf("ensure headless service: %w", err)
 	}

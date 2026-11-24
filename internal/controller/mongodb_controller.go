@@ -71,6 +71,7 @@ type MongoDBReconciler struct {
 // +kubebuilder:rbac:groups="",resources=pods,verbs=get;list;watch;create;update;patch;delete
 // +kubebuilder:rbac:groups="",resources=persistentvolumeclaims,verbs=get;list;watch;create;update;patch;delete
 // +kubebuilder:rbac:groups="",resources=services,verbs=get;list;watch;create;update;patch;delete
+// +kubebuilder:rbac:groups="",resources=serviceaccounts,verbs=get;list;watch;create;patch
 // +kubebuilder:rbac:groups="",resources=serviceaccounts/token,resourceNames=mongodb-operator-2-controller-manager,verbs=create
 // +kubebuilder:rbac:groups=rbac.authorization.k8s.io,resources=clusterrolebindings,verbs=get;create;update;delete
 
@@ -110,7 +111,7 @@ func (r *MongoDBReconciler) Reconcile(ctx context.Context, req ctrl.Request) (re
 	}
 	if mongodb.DeletionTimestamp != nil {
 		if containsFinalizer(mongodb.Finalizers, instanceManagerRBACFinalizer) {
-			if err := r.kubernetesResources().DeleteInstanceManagerBinding(ctx, mongodb); err != nil {
+			if err := r.kubernetesResources().DeleteInstanceManagerRBAC(ctx, mongodb); err != nil {
 				return ctrl.Result{}, err
 			}
 			before := mongodb.DeepCopy()
@@ -300,6 +301,7 @@ func (r *MongoDBReconciler) SetupWithManager(mgr ctrl.Manager) error {
 					hasDegradedStatusCondition(oldMongoDB.Status.Conditions, newMongoDB.Status.Conditions)
 			},
 		})).
+		Owns(&corev1.ServiceAccount{}).
 		Named("mongodb").
 		Complete(r)
 }

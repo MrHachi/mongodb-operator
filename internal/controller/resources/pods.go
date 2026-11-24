@@ -52,9 +52,10 @@ func (e *KubernetesResources) EnsureReplicaPod(ctx context.Context, mongodb *dbv
 			),
 		},
 		Spec: corev1.PodSpec{
-			Hostname:      podName,
-			Subdomain:     mongodb.Name,
-			RestartPolicy: corev1.RestartPolicyAlways,
+			ServiceAccountName: instanceManagerServiceAcountName(mongodb),
+			Hostname:           podName,
+			Subdomain:          mongodb.Name,
+			RestartPolicy:      corev1.RestartPolicyAlways,
 			SecurityContext: &corev1.PodSecurityContext{
 				RunAsNonRoot: new(true),
 				RunAsUser:    new(int64(999)),

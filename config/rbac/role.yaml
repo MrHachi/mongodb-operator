@@ -21,6 +21,16 @@ rules:
   - watch
 - apiGroups:
   - ""
+  resources:
+  - serviceaccounts
+  verbs:
+  - create
+  - get
+  - list
+  - patch
+  - watch
+- apiGroups:
+  - ""
   resourceNames:
   - mongodb-operator-2-controller-manager
   resources:
