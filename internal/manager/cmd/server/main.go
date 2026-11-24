@@ -10,6 +10,7 @@ import (
 	"github.com/MrHachi/mongodb-operator/internal/manager/pkg/config"
 	mgr "github.com/MrHachi/mongodb-operator/internal/manager/pkg/manager"
 	"github.com/MrHachi/mongodb-operator/internal/manager/pkg/mongodb"
+	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/rest"
 )
 
@@ -21,7 +22,14 @@ func main() {
 	// Use in-cluster config for running in Pod
 	k8sCfg, err := rest.InClusterConfig()
 	if err != nil {
-		logger.Warn("Could not load in-cluster Kubernetes configuration", "error", err)
+		logger.Error("Could not load in-cluster Kubernetes configuration", "error", err)
+		os.Exit(1)
+	}
+
+	kubeClient, err := kubernetes.NewForConfig(k8sCfg)
+	if err != nil {
+		logger.Error("Could not create Kubernetes client", "error", err)
+		os.Exit(1)
 	}
 
 	dbClient, err := mongodb.NewClient(ctx, cfg.MongoURI)
@@ -49,6 +57,7 @@ func main() {
 		cfg.OperatorServiceAccountNamespace,
 		cfg.OperatorServiceAccountName,
 	)
+	go m.RunLeadershipElection(ctx, kubeClient)
 	go m.RunPromotionLoop(ctx)
 	router := m.Serve()
 

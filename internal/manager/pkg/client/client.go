@@ -14,6 +14,7 @@ import (
 
 	managerapi "github.com/MrHachi/mongodb-operator/internal/manager/pkg/api"
 	managerconfig "github.com/MrHachi/mongodb-operator/internal/manager/pkg/config"
+	manager "github.com/MrHachi/mongodb-operator/internal/manager/pkg/manager"
 	mdb "github.com/MrHachi/mongodb-operator/internal/mongodb"
 	authnv1 "k8s.io/api/authentication/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -215,7 +216,7 @@ func (c *Client) TransferLeadership(ctx context.Context) error {
 }
 
 // GetLeadership reports the current instance-manager leadership identity.
-func (c *Client) GetLeadership(ctx context.Context) (*managerapi.LeadershipStatus, error) {
+func (c *Client) GetLeadership(ctx context.Context) (*manager.LeadershipStatus, error) {
 	status, body, err := c.request(ctx, http.MethodGet, "/v1/manager/leadership", nil)
 	if err != nil {
 		return nil, fmt.Errorf("get instance-manager leadership: %w", err)
@@ -223,7 +224,8 @@ func (c *Client) GetLeadership(ctx context.Context) (*managerapi.LeadershipStatu
 	if status != http.StatusOK {
 		return nil, responseError("get instance-manager leadership", status, body)
 	}
-	var leadership managerapi.LeadershipStatus
+
+	var leadership manager.LeadershipStatus
 	if err := json.Unmarshal(body, &leadership); err != nil {
 		return nil, fmt.Errorf("decode instance-manager leadership response: %w", err)
 	}
