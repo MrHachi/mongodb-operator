@@ -75,7 +75,9 @@ spec:
             fieldRef:
               fieldPath: spec.serviceAccountName
         - name: INSTANCE_MANAGER_AUTH_ROLE_NAME
-          value: mongodb-operator-2-instance-manager-auth-role
+          value: instance-manager-auth-role
+        - name: INSTANCE_MANAGER_LEASE_ROLE_NAME
+          value: instance-manager-lease-role
         ports:
         - containerPort: 8081
           name: health

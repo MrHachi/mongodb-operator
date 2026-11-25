@@ -2,11 +2,15 @@ package server
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/util/validation"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/tools/leaderelection"
 	"k8s.io/client-go/tools/leaderelection/resourcelock"
@@ -34,9 +38,10 @@ func (m *InstanceManager) RunLeadershipElection(ctx context.Context, client kube
 
 	electionCtx, cancel := context.WithCancel(ctx)
 	m.leadership = &leadershipState{cancel: cancel}
+	leaseName := instanceManagerLeaseName(m.rsName)
 	leaderelection.RunOrDie(electionCtx, leaderelection.LeaderElectionConfig{
 		Lock: &resourcelock.LeaseLock{
-			LeaseMeta:  metav1.ObjectMeta{Name: "mongodb-instance-manager", Namespace: m.namespace},
+			LeaseMeta:  metav1.ObjectMeta{Name: leaseName, Namespace: m.namespace},
 			Client:     client.CoordinationV1(),
 			LockConfig: resourcelock.ResourceLockConfig{Identity: identity},
 		},
@@ -55,6 +60,25 @@ func (m *InstanceManager) RunLeadershipElection(ctx context.Context, client kube
 			},
 		},
 	})
+}
+
+func instanceManagerLeaseName(mongodbName string) string {
+	const suffix = "-instance-manager"
+	name := mongodbName + suffix
+	if len(name) <= 253 && len(validation.IsDNS1123Subdomain(name)) == 0 {
+		return name
+	}
+
+	// Keep long names unique while respecting Kubernetes' object-name limit.
+	sum := sha256.Sum256([]byte(mongodbName))
+	hashSuffix := "-" + hex.EncodeToString(sum[:8]) + suffix
+	base := strings.ReplaceAll(mongodbName, ".", "-")
+	maxBaseLength := 253 - len(hashSuffix)
+	if len(base) > maxBaseLength {
+		base = base[:maxBaseLength]
+	}
+	base = strings.TrimRight(base, "-.")
+	return base + hashSuffix
 }
 
 func (m *InstanceManager) setLeadership(holder string, active bool) {

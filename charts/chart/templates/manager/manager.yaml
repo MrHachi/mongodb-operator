@@ -102,6 +102,8 @@ spec:
           value: {{ include "mongodb-operator-2.serviceAccountName" . | quote }}
         - name: INSTANCE_MANAGER_AUTH_ROLE_NAME
           value: {{ include "mongodb-operator-2.resourceName" (dict "suffix" "instance-manager-auth-role" "context" $) | quote }}
+        - name: INSTANCE_MANAGER_LEASE_ROLE_NAME
+          value: {{ include "mongodb-operator-2.resourceName" (dict "suffix" "instance-manager-lease-role" "context" $) | quote }}
         livenessProbe:
           httpGet:
             path: /healthz

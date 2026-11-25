@@ -74,14 +74,19 @@ rules:
   - update
 - apiGroups:
   - rbac.authorization.k8s.io
+  resourceNames:
+  - instance-manager-lease-role
+  resources:
+  - clusterroles
+  verbs:
+  - bind
+- apiGroups:
+  - rbac.authorization.k8s.io
   resources:
   - rolebindings
-  - roles
   verbs:
   - create
-  - delete
   - get
   - list
   - patch
-  - update
   - watch

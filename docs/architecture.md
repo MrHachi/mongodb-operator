@@ -106,8 +106,8 @@ Security is implemented via Kubernetes RBAC and sidecar-based authentication.
 
 ### RBAC Requirements
 
-- **Operator ServiceAccount**: Requires `create` permission on its own `serviceaccounts/token` resource, `create` / `get` permission for `db.mrhachi.dev` group, `mongodbs` resource, and `get` / `create` / `update` / `delete` permission for the per-MongoDB ClusterRoleBindings it reconciles.
-- **DB Pod ServiceAccount**: The operator binds the namespace `default` ServiceAccount to a ClusterRole with `create` permission for `tokenreviews` and `subjectaccessreviews`, allowing the sidecar to verify identity and authorization. This requires cluster-scoped RBAC.
+- **Operator ServiceAccount**: Requires `create` permission on its own `serviceaccounts/token` resource, `create` / `get` permission for `db.mrhachi.dev` group, `mongodbs` resource, permission to manage the per-MongoDB bindings, and `bind` only on the fixed instance-manager Lease ClusterRole.
+- **DB Pod ServiceAccount**: Each MongoDB uses a dedicated ServiceAccount. The operator binds it to a ClusterRole with `create` permission for `tokenreviews` and `subjectaccessreviews`, and a namespace-scoped RoleBinding to the Lease-only ClusterRole. The operator can bind only that fixed Lease ClusterRole. The authentication binding requires cluster-scoped RBAC.
 
 ## Naming & Labeling
 

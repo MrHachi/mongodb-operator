@@ -1,0 +1,7 @@
+nameReference:
+- kind: ClusterRole
+  fieldSpecs:
+  - kind: Deployment
+    path: spec/template/spec/containers/env/value
+  - kind: ClusterRole
+    path: rules/resourceNames

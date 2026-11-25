@@ -25,11 +25,11 @@ The operator's ServiceAccount must have:
 
 - `create` permission on `serviceaccounts/token` for its own ServiceAccount.
 - `create` and `get` permissions for `mongodbs` in the `db.mrhachi.dev` API group.
-- `get`, `create`, `update`, and `delete` permissions for the per-MongoDB ClusterRoleBindings it reconciles.
+- permissions to manage per-MongoDB ClusterRoleBindings and RoleBindings, and `bind` permission on the fixed instance-manager Lease ClusterRole.
 
 The manager endpoints accept tokens only for this operator ServiceAccount identity. The operator injects its ServiceAccount namespace and name into each instance-manager Pod as `OPERATOR_SERVICE_ACCOUNT_NAMESPACE` and `OPERATOR_SERVICE_ACCOUNT_NAME`.
 
-MongoDB Pods currently use the namespace's `default` ServiceAccount. During initialization, the operator creates a ClusterRoleBinding from that ServiceAccount to the `instance-manager-auth-role` ClusterRole, which grants only `create` on `tokenreviews` and `subjectaccessreviews`. The binding is removed by a MongoDB finalizer when the resource is deleted. This requires cluster-scoped RBAC; Helm installs must use `rbac.namespaced=false`.
+Each MongoDB uses a dedicated ServiceAccount. The operator creates a ClusterRoleBinding to the `instance-manager-auth-role` ClusterRole, which grants only `create` on `tokenreviews` and `subjectaccessreviews`. It also creates a namespace-scoped RoleBinding to the fixed instance-manager Lease ClusterRole, which grants only `get`, `create`, and `update` on Leases in that MongoDB's namespace. The operator may bind only this fixed Lease ClusterRole. Both bindings are removed during MongoDB finalization. The authentication binding requires cluster-scoped RBAC; Helm installs must use `rbac.namespaced=false`.
 
 ## API Endpoints
 

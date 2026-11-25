@@ -16,6 +16,22 @@ rules:
 - apiGroups:
   - rbac.authorization.k8s.io
   resources:
+  - clusterroles
+  resourceNames:
+  - {{ include "mongodb-operator-2.resourceName" (dict "suffix" "instance-manager-lease-role" "context" $) }}
+  verbs:
+  - bind
+- apiGroups:
+  - rbac.authorization.k8s.io
+  resources:
+  - rolebindings
+  verbs:
+  - get
+  - create
+  - patch
+- apiGroups:
+  - rbac.authorization.k8s.io
+  resources:
   - clusterrolebindings
   verbs:
   - create
