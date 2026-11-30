@@ -253,7 +253,7 @@ func (r *MongoDBReconciler) updateStatus(
 
 func (r *MongoDBReconciler) managerClientForPod(pod *corev1.Pod) *managerclient.Client {
 	managerURL := "http://" + net.JoinHostPort(pod.Status.PodIP, "8080")
-	return managerclient.New(managerURL, r.KubeClient, r.Config.ServiceAccountNamespace, r.Config.ServiceAccountName)
+	return managerclient.New(managerURL, r.Client, r.Config.ServiceAccountNamespace, r.Config.ServiceAccountName)
 }
 
 func (r *MongoDBReconciler) discoveryManagerForPod(pod *corev1.Pod) discovery.Manager {
