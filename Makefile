@@ -44,9 +44,14 @@ help: ## Display this help.
 
 ##@ Development
 
+PYTHON ?= python3
+
 .PHONY: manifests
-manifests: controller-gen ## Generate WebhookConfiguration, ClusterRole and CustomResourceDefinition objects.
+manifests: controller-gen ## Generate WebhookConfiguration, ClusterRole and CRD manifests, including the Helm CRD.
 	"$(CONTROLLER_GEN)" rbac:roleName=manager-role crd webhook paths="./..." output:crd:artifacts:config=config/crd/bases
+	"$(PYTHON)" hack/render_helm_crd.py \
+		config/crd/bases/db.mrhachi.dev_mongodbs.yaml \
+		"$(HELM_CHART_DIR)/templates/crd/mongodbs.db.mrhachi.dev.yaml"
 
 .PHONY: generate
 generate: controller-gen ## Generate code containing DeepCopy, DeepCopyInto, and DeepCopyObject method implementations.
