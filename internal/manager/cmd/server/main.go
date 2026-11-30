@@ -5,6 +5,8 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"os/signal"
+	"syscall"
 
 	"github.com/MrHachi/mongodb-operator/internal/manager/pkg/auth"
 	"github.com/MrHachi/mongodb-operator/internal/manager/pkg/config"
@@ -12,13 +14,20 @@ import (
 	"github.com/MrHachi/mongodb-operator/internal/manager/pkg/mongodb"
 
 	"k8s.io/client-go/kubernetes/scheme"
+	coordinationclient "k8s.io/client-go/kubernetes/typed/coordination/v1"
 	"k8s.io/client-go/rest"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
 func main() {
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
-	ctx := context.Background()
+	ctx, stop := signal.NotifyContext(
+		context.Background(),
+		os.Interrupt,
+		syscall.SIGTERM,
+	)
+	defer stop()
+
 	cfg := config.LoadConfig()
 
 	// Use in-cluster config for running in Pod
@@ -42,8 +51,10 @@ func main() {
 	defer dbClient.Close(ctx)
 
 	authenticator := auth.NewAuthenticator(kubeClient)
+
+	leaseClient, err := coordinationclient.NewForConfig(k8sCfg)
 	if err != nil {
-		logger.Error("Could not initialize authenticator", "error", err)
+		logger.Error("Could not create Kubernetes Lease client", "error", err)
 		os.Exit(1)
 	}
 
@@ -60,7 +71,7 @@ func main() {
 		cfg.OperatorServiceAccountNamespace,
 		cfg.OperatorServiceAccountName,
 	)
-	go m.RunLeadershipElection(ctx, kubeClient)
+	go m.RunLeadershipElection(ctx, leaseClient)
 	go m.RunPromotionLoop(ctx)
 	router := m.Serve()
 

@@ -271,12 +271,12 @@ func (m *InstanceManager) HandleTransferLeadership(w http.ResponseWriter, _ *htt
 
 func (m *InstanceManager) HandleGetLeadership(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
-	if err := json.NewEncoder(w).Encode(LeadershipStatus{Leader: m.leadershipStatus()}); err != nil {
+	if err := json.NewEncoder(w).Encode(LeadershipStatus{Leading: m.leadershipStatus()}); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 	}
 }
 
 // LeadershipStatus reports the current instance-manager lease holder.
 type LeadershipStatus struct {
-	Leader string `json:"leader"`
+	Leading bool `json:"leading"`
 }
