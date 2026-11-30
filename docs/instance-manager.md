@@ -17,6 +17,8 @@ GHCR repository tag: `ghcr.io/mrhachi/mongodb-instance-manager`
 - **Responsibility**: The instance-manager monitors MongoDB cluster health (e.g., replication lag, primary availability) and reports findings to the MongoDB CR status subresource.
 - **Leadership Election**: To ensure a single source of truth and prevent competing writes to the CR status, instance managers use Kubernetes Leases to elect a single reporting leader. Only the elected leader publishes cluster-level health conditions.
 
+**Lease lifecycle.** Keep the instance-manager Lease for the lifetime of its MongoDB resource. Deleting the Lease out of band resets its transition count, while the MongoDB resource retains its last published monitoring epoch. The mismatch requires manual recovery. If reporting stalls after the Lease is recreated, preserve the stored epoch and ensure the next leader publishes a strictly higher epoch.
+
 ### Security Enforcement
 
 The sidecar verifies caller tokens with a Kubernetes `TokenReview`. The `/v1/mongo` endpoints also check MongoDB-resource permissions with a `SubjectAccessReview`. The `/v1/manager` endpoints instead require the authenticated username to exactly match the configured operator ServiceAccount namespace and name.
