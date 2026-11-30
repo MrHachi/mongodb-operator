@@ -42,24 +42,36 @@ spec:
           spec:
             description: spec defines the desired state of MongoDB
             properties:
-              foo:
-                description: foo is an example field of MongoDB. Edit mongodb_types.go
-                  to remove/update
+              drainThreshold:
+                default: 30s
+                description: DrainThreshold is the maximum replication lag for a secondary
+                  to be considered healthy for scale-in.
                 type: string
+                x-kubernetes-validations:
+                - message: must be greater than 0s
+                  rule: duration(self) > duration('0s')
+              replicas:
+                default: 1
+                description: Replicas is the desired number of MongoDB replica Pods,
+                  including the initial member.
+                format: int32
+                minimum: 1
+                type: integer
+            required:
+            - replicas
             type: object
           status:
             description: status defines the observed state of MongoDB
             properties:
               conditions:
                 description: |-
-                  conditions represent the current state of the MongoDB resource.
-                  Each condition has a unique type and reflects the status of a specific aspect of the resource.
-
-                  Standard condition types include:
-                  - "Available": the resource is fully functional
-                  - "Progressing": the resource is being created or updated
-                  - "Degraded": the resource failed to reach or maintain its desired state
-
+                  Conditions represent the observed state of the MongoDB resource. The operator
+                  maintains Ready and Progressing conditions. The leader instance-manager maintains
+                  Degraded. Progressing is True while reconciliation is working toward the desired
+                  state, including recovery from a problem, and its Reason identifies the current
+                  operation or problem.
+                  Degraded=True with reason ServiceIssuesPresent means one or more degradation
+                  conditions are set on the cluster.
                   The status of each condition is one of True, False, or Unknown.
                 items:
                   description: Condition contains details for one aspect of the current
@@ -119,6 +131,22 @@ spec:
                 x-kubernetes-list-map-keys:
                 - type
                 x-kubernetes-list-type: map
+              monitoring:
+                description: |-
+                  Monitoring holds metadata for use in health monitoring by the instance-manager.
+                  Significantly, this holds the token Epoch, used in instance-manager leader fencing
+                  (this value is owned by the instance-manager fleet and should never be manipulated
+                  manually).
+                properties:
+                  epoch:
+                    format: int32
+                    type: integer
+                type: object
+              phase:
+                description: |-
+                  Phase represents the current phase of the MongoDB cluster lifecycle
+                  Valid values are: Initializing, Progressing, Ready
+                type: string
             type: object
         required:
         - spec

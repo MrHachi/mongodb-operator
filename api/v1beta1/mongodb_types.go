@@ -82,9 +82,6 @@ func ProgressReasonMessage(reason ProgressReason) (string, bool) {
 	return message, ok
 }
 
-// EDIT THIS FILE!  THIS IS SCAFFOLDING FOR YOU TO OWN!
-// NOTE: json tags are required.  Any new fields you add must have json tags for the fields to be serialized.
-
 // MongoDBSpec defines the desired state of MongoDB
 type MongoDBSpec struct {
 	// Replicas is the desired number of MongoDB replica Pods, including the initial member.
@@ -105,6 +102,12 @@ type MongoDBStatus struct {
 	// Valid values are: Initializing, Progressing, Ready
 	Phase MongoDBPhase `json:"phase,omitempty"`
 
+	// Monitoring holds metadata for use in health monitoring by the instance-manager.
+	// Significantly, this holds the token Epoch, used in instance-manager leader fencing
+	// (this value is owned by the instance-manager fleet and should never be manipulated
+	// manually).
+	Monitoring MongoDBStatusMonitoring `json:"monitoring,omitempty"`
+
 	// Conditions represent the observed state of the MongoDB resource. The operator
 	// maintains Ready and Progressing conditions. The leader instance-manager maintains
 	// Degraded. Progressing is True while reconciliation is working toward the desired
@@ -117,6 +120,10 @@ type MongoDBStatus struct {
 	// +listMapKey=type
 	// +optional
 	Conditions []metav1.Condition `json:"conditions,omitempty"`
+}
+
+type MongoDBStatusMonitoring struct {
+	Epoch int32 `json:"epoch,omitempty"`
 }
 
 // +kubebuilder:object:root=true

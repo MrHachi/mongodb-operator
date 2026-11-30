@@ -52,6 +52,8 @@ func Labels(mongodb *dbv1beta1.MongoDB, custom ...string) map[string]string {
 	labels := make(map[string]string, 2+(len(custom)/2))
 	labels["app.kubernetes.io/name"] = mongodb.Name
 	labels["db.mrhachi.dev/mongodb"] = mongodb.Name
+	labels["db.mrhachi.dev/namespace"] = mongodb.Namespace
+	labels["app.kubernetes.io/managed-by"] = "mongodb-operator"
 
 	for i := 0; i+1 < len(custom); i += 2 {
 		labels[custom[i]] = custom[i+1]

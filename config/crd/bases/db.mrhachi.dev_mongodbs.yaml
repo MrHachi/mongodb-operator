@@ -128,6 +128,17 @@ spec:
                 x-kubernetes-list-map-keys:
                 - type
                 x-kubernetes-list-type: map
+              monitoring:
+                description: |-
+                  Monitoring holds metadata for use in health monitoring by the instance-manager.
+                  Significantly, this holds the token Epoch, used in instance-manager leader fencing
+                  (this value is owned by the instance-manager fleet and should never be manipulated
+                  manually).
+                properties:
+                  epoch:
+                    format: int32
+                    type: integer
+                type: object
               phase:
                 description: |-
                   Phase represents the current phase of the MongoDB cluster lifecycle

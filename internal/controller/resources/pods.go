@@ -52,7 +52,7 @@ func (e *KubernetesResources) EnsureReplicaPod(ctx context.Context, mongodb *dbv
 			),
 		},
 		Spec: corev1.PodSpec{
-			ServiceAccountName: instanceManagerServiceAcountName(mongodb),
+			ServiceAccountName: instanceManagerRBACName(mongodb),
 			Hostname:           podName,
 			Subdomain:          mongodb.Name,
 			RestartPolicy:      corev1.RestartPolicyAlways,

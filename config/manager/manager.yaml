@@ -78,6 +78,8 @@ spec:
           value: instance-manager-auth-role
         - name: INSTANCE_MANAGER_LEASE_ROLE_NAME
           value: instance-manager-lease-role
+        - name: INSTANCE_MANAGER_MONITORING_ROLE_NAME
+          value: instance-manager-monitoring-role
         ports:
         - containerPort: 8081
           name: health

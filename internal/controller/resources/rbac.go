@@ -32,8 +32,13 @@ import (
 	dbv1beta1 "github.com/MrHachi/mongodb-operator/api/v1beta1"
 )
 
-func instanceManagerServiceAcountName(mongodb *dbv1beta1.MongoDB) string {
-	sum := sha256.Sum256([]byte(mongodb.Namespace + "/" + mongodb.Name))
+func instanceManagerRBACName(mongodb *dbv1beta1.MongoDB, sfx ...string) string {
+	var suffix string
+	if len(sfx) > 0 {
+		suffix = "/" + sfx[0]
+	}
+
+	sum := sha256.Sum256([]byte(mongodb.Namespace + "/" + mongodb.Name + suffix))
 	return "mongodb-instance-manager-" + hex.EncodeToString(sum[:12])
 }
 
@@ -41,13 +46,16 @@ func (e *KubernetesResources) EnsureInstanceManagerRBAC(ctx context.Context, mon
 	if e.kubeClient == nil {
 		return fmt.Errorf("kubernetes client is not configured")
 	}
-	if e.config == nil || e.config.InstanceManagerAuthRoleName == "" || e.config.InstanceManagerLeaseRoleName == "" {
-		return fmt.Errorf("instance-manager auth and lease ClusterRole names must be configured")
+	if e.config == nil ||
+		e.config.InstanceManagerAuthRoleName == "" ||
+		e.config.InstanceManagerLeaseRoleName == "" ||
+		e.config.InstanceManagerMonitoringRoleName == "" {
+		return fmt.Errorf("instance-manager ClusterRole names must be configured")
 	}
 
 	account := &corev1.ServiceAccount{
 		ObjectMeta: metav1.ObjectMeta{
-			Name:      instanceManagerServiceAcountName(mongodb),
+			Name:      instanceManagerRBACName(mongodb),
 			Namespace: mongodb.Namespace,
 			Labels:    Labels(mongodb),
 		},
@@ -61,33 +69,38 @@ func (e *KubernetesResources) EnsureInstanceManagerRBAC(ctx context.Context, mon
 		return fmt.Errorf("ensure instance-manager ServiceAccount: %w", err)
 	}
 
-	roleBinding := &rbacv1.RoleBinding{
-		ObjectMeta: metav1.ObjectMeta{Name: account.Name, Namespace: mongodb.Namespace, Labels: Labels(mongodb)},
-		RoleRef:    rbacv1.RoleRef{APIGroup: rbacv1.GroupName, Kind: "ClusterRole", Name: e.config.InstanceManagerLeaseRoleName},
-		Subjects:   []rbacv1.Subject{{Kind: "ServiceAccount", Name: account.Name, Namespace: account.Namespace}},
-	}
-	if err := ctrl.SetControllerReference(mongodb, roleBinding, e.scheme); err != nil {
-		return fmt.Errorf("set owner reference on instance-manager RoleBinding: %w", err)
-	}
-
-	if err := ensureResource(ctx, e.client, roleBinding, func(existing, desired *rbacv1.RoleBinding) error {
-		if existing.RoleRef != desired.RoleRef {
-			return fmt.Errorf("instance-manager RoleBinding %q references unexpected role %q", account.Name, existing.RoleRef.Name)
+	for _, roleName := range []string{
+		e.config.InstanceManagerLeaseRoleName,
+		e.config.InstanceManagerMonitoringRoleName,
+	} {
+		roleBinding := &rbacv1.RoleBinding{
+			ObjectMeta: metav1.ObjectMeta{
+				Name:      instanceManagerRBACName(mongodb, roleName),
+				Namespace: mongodb.Namespace,
+				Labels:    Labels(mongodb),
+			},
+			RoleRef:  rbacv1.RoleRef{APIGroup: rbacv1.GroupName, Kind: "ClusterRole", Name: roleName},
+			Subjects: []rbacv1.Subject{{Kind: "ServiceAccount", Name: account.Name, Namespace: account.Namespace}},
 		}
-		existing.Subjects = desired.Subjects
-		return e.reconcileOwnedMetadata(existing, desired)
-	}); err != nil {
-		return fmt.Errorf("ensure instance-manager RoleBinding: %w", err)
+		if err := ctrl.SetControllerReference(mongodb, roleBinding, e.scheme); err != nil {
+			return fmt.Errorf("set owner reference on instance-manager RoleBinding: %w", err)
+		}
+		if err := ensureResource(ctx, e.client, roleBinding, func(existing, desired *rbacv1.RoleBinding) error {
+			if existing.RoleRef != desired.RoleRef {
+				return fmt.Errorf("instance-manager RoleBinding %q references unexpected role %q", account.Name, existing.RoleRef.Name)
+			}
+			existing.Subjects = desired.Subjects
+			return e.reconcileOwnedMetadata(existing, desired)
+		}); err != nil {
+			return fmt.Errorf("ensure instance-manager RoleBinding: %w", err)
+		}
 	}
 
 	bindings := e.kubeClient.RbacV1().ClusterRoleBindings()
 	desired := &rbacv1.ClusterRoleBinding{
 		ObjectMeta: metav1.ObjectMeta{
-			Name: account.Name,
-			Labels: map[string]string{
-				"app.kubernetes.io/managed-by": "mongodb-operator",
-				"db.mrhachi.dev/namespace":     mongodb.Namespace,
-			},
+			Name:   account.Name,
+			Labels: Labels(mongodb),
 		},
 		RoleRef:  rbacv1.RoleRef{APIGroup: rbacv1.GroupName, Kind: "ClusterRole", Name: e.config.InstanceManagerAuthRoleName},
 		Subjects: []rbacv1.Subject{{Kind: "ServiceAccount", Name: account.Name, Namespace: account.Namespace}},
@@ -121,7 +134,7 @@ func (e *KubernetesResources) DeleteInstanceManagerRBAC(ctx context.Context, mon
 	if e.kubeClient == nil {
 		return fmt.Errorf("kubernetes client is not configured")
 	}
-	if err := e.kubeClient.RbacV1().ClusterRoleBindings().Delete(ctx, instanceManagerServiceAcountName(mongodb), metav1.DeleteOptions{}); err != nil && !apierrors.IsNotFound(err) {
+	if err := e.kubeClient.RbacV1().ClusterRoleBindings().Delete(ctx, instanceManagerRBACName(mongodb), metav1.DeleteOptions{}); err != nil && !apierrors.IsNotFound(err) {
 		return fmt.Errorf("delete instance-manager ClusterRoleBinding: %w", err)
 	}
 	return nil
