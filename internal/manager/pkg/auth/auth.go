@@ -6,24 +6,18 @@ import (
 
 	authnv1 "k8s.io/api/authentication/v1"
 	authzv1 "k8s.io/api/authorization/v1"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/client-go/kubernetes"
-	"k8s.io/client-go/rest"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	dbv1beta1 "github.com/MrHachi/mongodb-operator/api/v1beta1"
 	"github.com/MrHachi/mongodb-operator/internal/manager/pkg/config"
 )
 
 type Authenticator struct {
-	clientset *kubernetes.Clientset
+	client client.Client
 }
 
-func NewAuthenticator(config *rest.Config) (*Authenticator, error) {
-	clientset, err := kubernetes.NewForConfig(config)
-	if err != nil {
-		return nil, fmt.Errorf("create kubernetes clientset: %w", err)
-	}
-	return &Authenticator{clientset: clientset}, nil
+func NewAuthenticator(kubeClient client.Client) *Authenticator {
+	return &Authenticator{client: kubeClient}
 }
 
 // VerifyOperatorToken checks if the token is valid and has the necessary permissions.
@@ -47,13 +41,12 @@ func (a *Authenticator) VerifyOperatorToken(ctx context.Context, token, namespac
 		},
 	}
 
-	sarResult, err := a.clientset.AuthorizationV1().SubjectAccessReviews().Create(ctx, sar, metav1.CreateOptions{})
-	if err != nil {
+	if err := a.client.Create(ctx, sar); err != nil {
 		return fmt.Errorf("failed to create subject access review: %w", err)
 	}
 
-	if !sarResult.Status.Allowed {
-		return fmt.Errorf("user %s is not allowed to %s %s in namespace %s: %v", review.Status.User.Username, verb, dbv1beta1.MongoDBResource, namespace, sarResult.Status.Reason)
+	if !sar.Status.Allowed {
+		return fmt.Errorf("user %s is not allowed to %s %s in namespace %s: %v", review.Status.User.Username, verb, dbv1beta1.MongoDBResource, namespace, sar.Status.Reason)
 	}
 
 	return nil
@@ -85,13 +78,12 @@ func (a *Authenticator) reviewOperatorToken(ctx context.Context, token string) (
 		},
 	}
 
-	review, err := a.clientset.AuthenticationV1().TokenReviews().Create(ctx, tokenReview, metav1.CreateOptions{})
-	if err != nil {
+	if err := a.client.Create(ctx, tokenReview); err != nil {
 		return nil, fmt.Errorf("failed to create token review: %w", err)
 	}
 
-	if !review.Status.Authenticated {
-		return nil, fmt.Errorf("token is not authenticated: %s", review.Status.Error)
+	if !tokenReview.Status.Authenticated {
+		return nil, fmt.Errorf("token is not authenticated: %s", tokenReview.Status.Error)
 	}
-	return review, nil
+	return tokenReview, nil
 }

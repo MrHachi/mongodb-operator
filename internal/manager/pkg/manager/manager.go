@@ -15,14 +15,16 @@ import (
 	managerapi "github.com/MrHachi/mongodb-operator/internal/manager/pkg/api"
 	"github.com/MrHachi/mongodb-operator/internal/manager/pkg/auth"
 	"github.com/MrHachi/mongodb-operator/internal/manager/pkg/mongodb"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
 type InstanceManager struct {
 	mu                          sync.RWMutex
-	leadership                  *leadershipState
 	client                      *mongodb.Client
 	clientIsLocalhost           bool
 	instanceManagerPasswordFile string
+	leadership                  leadershipState
+	kubeClient                  client.Client
 	logger                      *slog.Logger
 
 	authenticator                   *auth.Authenticator
@@ -34,6 +36,7 @@ type InstanceManager struct {
 }
 
 func NewInstanceManager(
+	kubeClient client.Client,
 	client *mongodb.Client,
 	authenticator *auth.Authenticator,
 	logger *slog.Logger,
@@ -45,6 +48,7 @@ func NewInstanceManager(
 		logger = slog.Default()
 	}
 	return &InstanceManager{
+		kubeClient:                  kubeClient,
 		client:                      client,
 		clientIsLocalhost:           true,
 		instanceManagerPasswordFile: instanceManagerPasswordFile,

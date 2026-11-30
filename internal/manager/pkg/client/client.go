@@ -17,8 +17,9 @@ import (
 	manager "github.com/MrHachi/mongodb-operator/internal/manager/pkg/manager"
 	mdb "github.com/MrHachi/mongodb-operator/internal/mongodb"
 	authnv1 "k8s.io/api/authentication/v1"
+	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/client-go/kubernetes"
+	runtimeclient "sigs.k8s.io/controller-runtime/pkg/client"
 )
 
 const responseBodyLimit = 1 << 20
@@ -31,7 +32,7 @@ var (
 // Client calls the HTTP API exposed by an instance-manager sidecar.
 type Client struct {
 	baseURL    string
-	kube       kubernetes.Interface
+	kube       runtimeclient.Client
 	namespace  string
 	saName     string
 	audience   string
@@ -39,7 +40,7 @@ type Client struct {
 }
 
 // New creates a client for one instance-manager pod and the operator ServiceAccount used to call it.
-func New(baseURL string, kube kubernetes.Interface, namespace, saName string) *Client {
+func New(baseURL string, kube runtimeclient.Client, namespace, saName string) *Client {
 	return &Client{
 		baseURL:    strings.TrimRight(baseURL, "/"),
 		kube:       kube,
@@ -66,14 +67,14 @@ func (c *Client) getToken(ctx context.Context) (string, error) {
 			ExpirationSeconds: &expirationSeconds,
 		},
 	}
-	token, err := c.kube.CoreV1().ServiceAccounts(c.namespace).CreateToken(ctx, c.saName, tokenRequest, metav1.CreateOptions{})
-	if err != nil {
+	account := &corev1.ServiceAccount{ObjectMeta: metav1.ObjectMeta{Name: c.saName, Namespace: c.namespace}}
+	if err := c.kube.SubResource("token").Create(ctx, account, tokenRequest); err != nil {
 		return "", fmt.Errorf("create token request: %w", err)
 	}
-	if token.Status.Token == "" {
+	if tokenRequest.Status.Token == "" {
 		return "", errors.New("create token request returned an empty token")
 	}
-	return token.Status.Token, nil
+	return tokenRequest.Status.Token, nil
 }
 
 // GetTopology retrieves the replica set topology and member states.

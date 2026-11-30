@@ -10,8 +10,10 @@ import (
 	"github.com/MrHachi/mongodb-operator/internal/manager/pkg/config"
 	mgr "github.com/MrHachi/mongodb-operator/internal/manager/pkg/manager"
 	"github.com/MrHachi/mongodb-operator/internal/manager/pkg/mongodb"
-	"k8s.io/client-go/kubernetes"
+
+	"k8s.io/client-go/kubernetes/scheme"
 	"k8s.io/client-go/rest"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
 func main() {
@@ -26,7 +28,7 @@ func main() {
 		os.Exit(1)
 	}
 
-	kubeClient, err := kubernetes.NewForConfig(k8sCfg)
+	kubeClient, err := client.New(k8sCfg, client.Options{Scheme: scheme.Scheme})
 	if err != nil {
 		logger.Error("Could not create Kubernetes client", "error", err)
 		os.Exit(1)
@@ -39,13 +41,14 @@ func main() {
 	}
 	defer dbClient.Close(ctx)
 
-	authenticator, err := auth.NewAuthenticator(k8sCfg)
+	authenticator := auth.NewAuthenticator(kubeClient)
 	if err != nil {
 		logger.Error("Could not initialize authenticator", "error", err)
 		os.Exit(1)
 	}
 
 	m := mgr.NewInstanceManager(
+		kubeClient,
 		dbClient,
 		authenticator,
 		logger,
