@@ -661,10 +661,10 @@ func (r *MongoDBReconciler) ensureInstanceManagerLeadershipAwayFrom(ctx context.
 	if err != nil {
 		return false, fmt.Errorf("get leadership status: %w", err)
 	}
-	if leadership == nil || leadership.Leader == "" {
-		return false, fmt.Errorf("instance-manager returned an empty leader identity")
+	if leadership == nil {
+		return false, fmt.Errorf("instance-manager returned an empty leadership status")
 	}
-	return leadership.Leader != pod.Name, nil
+	return !leadership.Leading, nil
 }
 
 // reconcileScaleOut assigns a new replica ID, optionally reclaims a jettisoned PVC,
