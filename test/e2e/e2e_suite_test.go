@@ -51,7 +51,9 @@ func TestE2E(t *testing.T) {
 	RunSpecs(t, "e2e suite")
 }
 
-var _ = BeforeSuite(func() {
+var _ = SynchronizedBeforeSuite(func() {
+	configureKubectlKubeRC()
+
 	By("building the manager image")
 	cmd := exec.Command("make", "docker-build", fmt.Sprintf("IMG=%s", managerImage), fmt.Sprintf("IMGR_IMG=%s", instanceManagerImage))
 	_, err := utils.Run(cmd)
@@ -65,12 +67,15 @@ var _ = BeforeSuite(func() {
 	err = utils.LoadImageToKindClusterWithName(instanceManagerImage)
 	ExpectWithOffset(1, err).NotTo(HaveOccurred(), "Failed to load the instance-manager image into Kind")
 
-	configureKubectlKubeRC()
 	setupCertManager()
 	setupManager()
+}, func(_ []byte) {
+	if GinkgoParallelProcess() != 1 {
+		configureKubectlKubeRC()
+	}
 })
 
-var _ = AfterSuite(func() {
+var _ = SynchronizedAfterSuite(func() {}, func() {
 	teardownManager()
 	teardownCertManager()
 })

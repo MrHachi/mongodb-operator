@@ -85,7 +85,7 @@ var _ = Describe("MongoDB initialization", func() {
 			// Use a separate Pod
 		})
 
-		It("resumes initialization after the operator restarts and recreates deleted resources", func() {
+		It("resumes initialization after the operator restarts and recreates deleted resources", Serial, func() {
 			const testNamespace = "mongodb-recovery-e2e"
 			const clusterName = "recovery-e2e"
 			createMongoDBTestResource(testNamespace, clusterName)
