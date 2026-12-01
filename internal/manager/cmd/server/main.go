@@ -8,12 +8,15 @@ import (
 	"os/signal"
 	"syscall"
 
+	dbv1beta1 "github.com/MrHachi/mongodb-operator/api/v1beta1"
 	"github.com/MrHachi/mongodb-operator/internal/manager/pkg/auth"
 	"github.com/MrHachi/mongodb-operator/internal/manager/pkg/config"
 	mgr "github.com/MrHachi/mongodb-operator/internal/manager/pkg/manager"
 	"github.com/MrHachi/mongodb-operator/internal/manager/pkg/mongodb"
 
-	"k8s.io/client-go/kubernetes/scheme"
+	"k8s.io/apimachinery/pkg/runtime"
+	utilruntime "k8s.io/apimachinery/pkg/util/runtime"
+	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
 	coordinationclient "k8s.io/client-go/kubernetes/typed/coordination/v1"
 	"k8s.io/client-go/rest"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -37,7 +40,11 @@ func main() {
 		os.Exit(1)
 	}
 
-	kubeClient, err := client.New(k8sCfg, client.Options{Scheme: scheme.Scheme})
+	scheme := runtime.NewScheme()
+	utilruntime.Must(clientgoscheme.AddToScheme(scheme))
+	utilruntime.Must(dbv1beta1.AddToScheme(scheme))
+
+	kubeClient, err := client.New(k8sCfg, client.Options{Scheme: scheme})
 	if err != nil {
 		logger.Error("Could not create Kubernetes client", "error", err)
 		os.Exit(1)
