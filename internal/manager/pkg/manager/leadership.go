@@ -20,6 +20,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	dbv1beta1 "github.com/MrHachi/mongodb-operator/api/v1beta1"
+	mdb "github.com/MrHachi/mongodb-operator/internal/mongodb"
 )
 
 const (
@@ -27,7 +28,8 @@ const (
 	renewDeadline = 10 * time.Second
 	retryPeriod   = 2 * time.Second
 
-	electionCooldown = 15 * time.Second
+	electionCooldown       = 15 * time.Second
+	membershipCheckTimeout = 5 * time.Second
 )
 
 var (
@@ -129,6 +131,16 @@ func (m *InstanceManager) RunLeadershipElection(ctx context.Context, leaseClient
 						return
 					}
 
+					member, err := m.isReplicaSetMember(ctx)
+					if err != nil {
+						m.logger.Warn("Could not verify replica set membership for leadership", "hostname", m.hostname, "error", err)
+						return
+					}
+					if !member {
+						m.logger.Info("Skipped leadership because local MongoDB is outside the replica set", "hostname", m.hostname)
+						return
+					}
+
 					m.leadership.mu.Lock()
 					if m.leadership.electionID != electionID || ctx.Err() != nil {
 						m.leadership.mu.Unlock()
@@ -175,6 +187,28 @@ func (m *InstanceManager) RunLeadershipElection(ctx context.Context, leaseClient
 		case <-time.After(electionCooldown):
 		}
 	}
+}
+
+func (m *InstanceManager) isReplicaSetMember(ctx context.Context) (bool, error) {
+	mongoClient, _, release := m.acquireClient()
+	defer release()
+	if mongoClient == nil {
+		return false, errors.New("MongoDB client is required to verify replica set membership")
+	}
+
+	checkCtx, cancel := context.WithTimeout(ctx, membershipCheckTimeout)
+	defer cancel()
+	topology, err := mongoClient.GetTopology(checkCtx)
+	if err != nil {
+		return false, fmt.Errorf("verify local replica set membership: %w", err)
+	}
+
+	for _, member := range topology.Members {
+		if member.Self && member.Host == m.hostname && member.State != mdb.StateRemoved {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // advanceEpoch updates the MongoDB's monitoring leader epoch.
