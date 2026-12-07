@@ -160,8 +160,9 @@ func (m *InstanceManager) RunLeadershipElection(ctx context.Context, leaseClient
 
 					m.logger.Info("Became leader", "identity", m.hostname)
 
-					// TODO: run(ctx)
-					<-ctx.Done()
+					if err := m.RunMonitoring(ctx); err != nil {
+						m.logger.Error("Monitoring stopped", "error", err)
+					}
 				},
 				OnStoppedLeading: func() {
 					cancel()

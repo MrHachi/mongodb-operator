@@ -48,6 +48,7 @@ const (
 	ReasonReady                = "Ready"
 	ReasonNotProgressing       = "NotProgressing"
 	ReasonNoKnownIssues        = "NoKnownIssues"
+	ReasonMonitoringIncomplete = "MonitoringIncomplete"
 
 	ReasonInstanceManagerUnavailable = "InstanceManagerUnavailable"
 	ReasonPrimaryUnavailable         = "PrimaryUnavailable"
