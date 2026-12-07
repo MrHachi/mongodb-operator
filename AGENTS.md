@@ -201,6 +201,7 @@ kubectl logs -n <project>-system deployment/<project>-controller-manager -c mana
 ```
 
 - **Use** `metav1.Condition` for status (not custom string fields)
+- **Define CR status condition type and reason constants** in the versioned API package alongside the CRD types. Reference those constants from controllers, instance managers, and other consumers.
 - **Use predefined types**: `metav1.Time` instead of `string` for dates
 - **Follow K8s API conventions**: Standard field names (`spec`, `status`, `metadata`)
 

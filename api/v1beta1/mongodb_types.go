@@ -35,7 +35,11 @@ const (
 const (
 	ConditionReady       = "Ready"
 	ConditionProgressing = "Progressing"
-	ConditionDegraded    = "Degraded"
+
+	ConditionDegraded           = "Degraded"
+	ConditionNoQuorum           = "NoQuorum"
+	ConditionUnhealthyInstances = "UnhealthyInstances"
+	ConditionNoPrimary          = "NoPrimary"
 
 	ReasonInitializing         = "Initializing"
 	ReasonProgressing          = "Progressing"
@@ -53,6 +57,23 @@ const (
 	ReasonResourceOwnershipConflict  = "ResourceOwnershipConflict"
 	ReasonKeyfileRotationBlocked     = "KeyfileRotationBlocked"
 	ReasonServiceNotHeadless         = "ServiceNotHeadless"
+
+	ReasonElectionGracePeriod           = "ElectionGracePeriod"
+	ReasonInsufficientHealthyVoters     = "InsufficientHealthyVoters"
+	ReasonMemberHealthUnavailable       = "MemberHealthUnavailable"
+	ReasonNoUnhealthyMembers            = "NoUnhealthyMembers"
+	ReasonPrimaryAvailable              = "PrimaryAvailable"
+	ReasonPrimaryHealthUnavailable      = "PrimaryHealthUnavailable"
+	ReasonPrimaryNotFound               = "PrimaryNotFound"
+	ReasonQuorumAvailable               = "QuorumAvailable"
+	ReasonTopologyUnavailable           = "TopologyUnavailable"
+	ReasonUnhealthyMembersFound         = "UnhealthyMembersFound"
+	ReasonVoterHealthUnavailable        = "VoterHealthUnavailable"
+	ReasonVotingInformationInconsistent = "VotingInformationInconsistent"
+	ReasonVotingInformationUnavailable  = "VotingInformationUnavailable"
+
+	// TODO
+	ReasonArbiterQuorumUnsupported = "ArbiterQuorumUnsupported"
 )
 
 // ProgressReason identifies the current operation reported by the Progressing condition.

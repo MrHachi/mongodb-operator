@@ -7,14 +7,23 @@ import (
 )
 
 const (
-	StatePrimary   = "PRIMARY"
-	StateSecondary = "SECONDARY"
-	StateArbiter   = "ARBITER"
+	StatePrimary    = "PRIMARY"
+	StateSecondary  = "SECONDARY"
+	StateArbiter    = "ARBITER"
+	StateStartup2   = "STARTUP2"
+	StateRecovering = "RECOVERING"
+	StateRollback   = "ROLLBACK"
+	StateDown       = "DOWN"
+	StateUnknown    = "UNKNOWN"
+	StateRemoved    = "REMOVED"
 )
 
 type Topology struct {
 	Members []Member        `bson:"members" json:"members"`
 	Optimes TopologyOptimes `bson:"optimes" json:"optimes"`
+
+	MajorityVoteCount  int `bson:"majorityVoteCount" json:"majority_vote_count,omitempty"`
+	VotingMembersCount int `bson:"votingMembersCount" json:"voting_members_count,omitempty"`
 }
 
 // TopologyOptimes contains replica-set-wide optimes reported by replSetGetStatus.
@@ -24,11 +33,13 @@ type TopologyOptimes struct {
 }
 
 type Member struct {
-	ID            int    `bson:"_id" json:"id"`
-	Host          string `bson:"name" json:"host"`
-	State         string `bson:"stateStr" json:"state"`
-	StateCode     int    `bson:"state" json:"state_code"`
-	ConfigVersion int32  `bson:"configVersion" json:"config_version"`
+	ID            int      `bson:"_id" json:"id"`
+	Host          string   `bson:"name" json:"host"`
+	State         string   `bson:"stateStr" json:"state"`
+	StateCode     int      `bson:"state" json:"state_code"`
+	ConfigVersion int32    `bson:"configVersion" json:"config_version"`
+	Health        *float64 `bson:"health" json:"health,omitempty"`
+	Self          bool     `bson:"self" json:"self,omitempty"`
 
 	Optimes MemberOptimes `bson:",inline" json:"optimes"`
 
