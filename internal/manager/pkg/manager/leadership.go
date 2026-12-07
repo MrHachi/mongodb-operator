@@ -33,7 +33,7 @@ const (
 )
 
 var (
-	errStaleLeadershipEpoch = errors.New("Stale leadership epoch in instance manager node")
+	errStaleLeadershipEpoch = errors.New("stale leadership epoch in instance manager node")
 )
 
 type leadershipState struct {
@@ -56,11 +56,11 @@ type leadershipState struct {
 // MongoDB service degradation status reporting when leadership is acquired.
 func (m *InstanceManager) RunLeadershipElection(ctx context.Context, leaseClient coordinationclient.LeasesGetter) {
 	if m.kubeClient == nil {
-		m.logger.Error("Could not run leadership election", "error", errors.New("Kubernetes client is required"))
+		m.logger.Error("Could not run leadership election", "error", errors.New("kubernetes client is required"))
 		return
 	}
 	if m.hostname == "" {
-		m.logger.Error("Could not run leadership election", "error", errors.New("MongoDB hostname is required"))
+		m.logger.Error("Could not run leadership election", "error", errors.New("mongoDB hostname is required"))
 		return
 	}
 
@@ -216,7 +216,7 @@ func (m *InstanceManager) isReplicaSetMember(ctx context.Context) (bool, error) 
 // strictly greater than the current epoch observed on the MongoDB resource.
 func (m *InstanceManager) advanceEpoch(ctx context.Context, epoch int32) error {
 	if m.kubeClient == nil {
-		return errors.New("Kubernetes client is required")
+		return errors.New("kubernetes client is required")
 	}
 
 	err := retry.RetryOnConflict(retry.DefaultBackoff, func() error {

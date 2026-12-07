@@ -127,7 +127,7 @@ func (c *Client) InitiateReplicaSet(ctx context.Context, rsName, host string) er
 	db := c.client.Database("admin")
 
 	config := bson.D{
-		{Key: "_id", Value: rsName},
+		{Key: "_id", Value: rsName}, //nolint:goconst // Keep MongoDB field name inline.
 		{Key: "members", Value: bson.A{
 			bson.D{{Key: "_id", Value: 0}, {Key: "host", Value: host}},
 		}},
@@ -206,7 +206,7 @@ func (c *Client) GetConfig(ctx context.Context) (*mdb.ReplicaSetConfig, error) {
 			} `bson:"members"`
 		} `bson:"config"`
 	}
-	if err := db.RunCommand(ctx, bson.D{{Key: "replSetGetConfig", Value: 1}}).Decode(&configResponse); err != nil {
+	if err := db.RunCommand(ctx, bson.D{{Key: "replSetGetConfig", Value: 1}}).Decode(&configResponse); err != nil { //nolint:goconst // Keep MongoDB command name inline.
 		return nil, wrapMongoError("get replica set configuration", err)
 	}
 	config := &mdb.ReplicaSetConfig{Version: configResponse.Config.Version, Members: make([]mdb.ReplicaSetConfigMember, 0, len(configResponse.Config.Members))}

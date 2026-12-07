@@ -544,7 +544,7 @@ func (r *MongoDBReconciler) markDrainedPVC(ctx context.Context, mongodb *dbv1bet
 		}
 	}
 	if pvcName == "" {
-		return fmt.Errorf("Pod %s has no data PVC volume", pod.Name)
+		return fmt.Errorf("Pod %s has no data PVC volume", pod.Name) //nolint:staticcheck // Keep Kubernetes "Pod" capitalized.
 	}
 
 	pvc := &corev1.PersistentVolumeClaim{}

@@ -20,7 +20,7 @@ import (
 
 type InstanceManager struct {
 	mu                          sync.RWMutex
-	client                      *mongodb.Client
+	mdbClient                   *mongodb.Client
 	clientIsLocalhost           bool
 	instanceManagerPasswordFile string
 	leadership                  leadershipState
@@ -37,7 +37,7 @@ type InstanceManager struct {
 
 func NewInstanceManager(
 	kubeClient client.Client,
-	client *mongodb.Client,
+	mdbClient *mongodb.Client,
 	authenticator *auth.Authenticator,
 	logger *slog.Logger,
 	instanceManagerPasswordFile, rsName, hostname,
@@ -49,7 +49,7 @@ func NewInstanceManager(
 	}
 	return &InstanceManager{
 		kubeClient:                  kubeClient,
-		client:                      client,
+		mdbClient:                   mdbClient,
 		clientIsLocalhost:           true,
 		instanceManagerPasswordFile: instanceManagerPasswordFile,
 		logger:                      logger,
@@ -89,7 +89,7 @@ func (m *InstanceManager) promoteClient(ctx context.Context) {
 		m.mu.RUnlock()
 		return
 	}
-	directClient := m.client
+	directClient := m.mdbClient
 	m.mu.RUnlock()
 	if directClient == nil {
 		m.logger.Warn(
@@ -127,7 +127,7 @@ func (m *InstanceManager) promoteClient(ctx context.Context) {
 		_ = authenticatedClient.Close(context.Background())
 		return
 	}
-	m.client = authenticatedClient
+	m.mdbClient = authenticatedClient
 	m.clientIsLocalhost = false
 	m.mu.Unlock()
 
@@ -146,10 +146,10 @@ func (m *InstanceManager) acquireClient() (*mongodb.Client, string, func()) {
 	if m.clientIsLocalhost {
 		mode = "direct"
 	}
-	if m.client == nil {
+	if m.mdbClient == nil {
 		mode = "unavailable"
 	}
-	return m.client, mode, m.mu.RUnlock
+	return m.mdbClient, mode, m.mu.RUnlock
 }
 
 func (m *InstanceManager) readInstanceManagerPassword() (string, error) {

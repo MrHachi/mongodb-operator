@@ -55,7 +55,11 @@ func main() {
 		logger.Error("Could not connect to MongoDB", "error", err)
 		os.Exit(1)
 	}
-	defer dbClient.Close(ctx)
+	defer func() {
+		if err := dbClient.Close(ctx); err != nil {
+			logger.Error("Failed to close MongoDB client", "error", err)
+		}
+	}()
 
 	authenticator := auth.NewAuthenticator(kubeClient)
 
