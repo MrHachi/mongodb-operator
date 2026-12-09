@@ -23,15 +23,19 @@ import (
 )
 
 func main() {
-	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
+	cfg := config.LoadConfig()
+
+	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: cfg.LogLevel}))
+	if cfg.LogLevelError != nil {
+		logger.Warn("Invalid instance-manager log level", "error", cfg.LogLevelError)
+	}
+
 	ctx, stop := signal.NotifyContext(
 		context.Background(),
 		os.Interrupt,
 		syscall.SIGTERM,
 	)
 	defer stop()
-
-	cfg := config.LoadConfig()
 
 	// Use in-cluster config for running in Pod
 	k8sCfg, err := rest.InClusterConfig()

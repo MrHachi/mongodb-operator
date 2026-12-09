@@ -9,6 +9,7 @@ import (
 	dbv1beta1 "github.com/MrHachi/mongodb-operator/api/v1beta1"
 	"github.com/MrHachi/mongodb-operator/internal/manager/pkg/monitoring"
 	mdb "github.com/MrHachi/mongodb-operator/internal/mongodb"
+	apiErrors "k8s.io/apimachinery/pkg/api/errors"
 	apiMeta "k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/util/retry"
@@ -164,9 +165,18 @@ func (m *InstanceManager) publishMonitoringConditions(ctx context.Context, epoch
 		if err := ctx.Err(); err != nil {
 			return fmt.Errorf("monitoring context ended before status update: %w", err)
 		}
+		resourceVersion := current.ResourceVersion
+		m.logger.Debug("Updating MongoDB monitoring status",
+			"mongodb", key.String(), "identity", m.hostname, "epoch", epoch, "resource_version", resourceVersion)
 		if err := m.kubeClient.Status().Update(ctx, current); err != nil {
+			if apiErrors.IsConflict(err) {
+				m.logger.Debug("MongoDB monitoring status update conflicted",
+					"mongodb", key.String(), "identity", m.hostname, "epoch", epoch, "resource_version", resourceVersion, "error", err)
+			}
 			return fmt.Errorf("update MongoDB %s status: %w", key, err)
 		}
+		m.logger.Debug("Updated MongoDB monitoring status",
+			"mongodb", key.String(), "identity", m.hostname, "epoch", epoch, "resource_version", current.ResourceVersion)
 		return nil
 	})
 	if err != nil {
