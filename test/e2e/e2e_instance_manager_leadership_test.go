@@ -30,19 +30,23 @@ import (
 	"github.com/MrHachi/mongodb-operator/test/utils"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+	coordinationv1 "k8s.io/api/coordination/v1"
 	apiMeta "k8s.io/apimachinery/pkg/api/meta"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/fields"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/watch"
 	"k8s.io/client-go/tools/clientcmd"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
 var _ = Describe("Instance-manager leadership", func() {
-	It("rejects a monitoring status update with a stale resourceVersion (S1)", func(ctx SpecContext) {
+	It("rejects a monitoring status update with a stale resourceVersion", func(ctx SpecContext) {
 		const testNamespace = "imgr-leadership-s1-e2e"
 		const clusterName = "imgr-leadership-s1"
 		const podName = clusterName + "-r-a"
 
-		createMongoDBTestNamespace(testNamespace)
+		setupMongoDBTestNamespace(testNamespace)
 		Expect(utils.CreateMongoDBResourceWithReplicas(testNamespace, clusterName, 1)).To(Succeed())
 		Expect(utils.WaitForMongoDBStatus(
 			testNamespace, clusterName, "Ready", "False", "NotProgressing", 10*time.Minute,
@@ -118,7 +122,161 @@ var _ = Describe("Instance-manager leadership", func() {
 			}, 6*time.Second, 200*time.Millisecond).Should(ContainElement(attempt))
 		}, 3*time.Minute, 200*time.Millisecond).Should(Succeed())
 	})
+
+	It("elects a reporter and preserves epoch ordering during handoff", func(ctx SpecContext) {
+		const namespace = "imgr-leadership-handoff-e2e"
+		const clusterName = "imgr-leadership-handoff"
+		key := client.ObjectKey{Namespace: namespace, Name: clusterName}
+
+		setupMongoDBTestNamespace(namespace)
+		Expect(utils.CreateMongoDBResourceWithReplicas(namespace, clusterName, 3)).To(Succeed())
+		Expect(utils.WaitForMongoDBStatus(
+			namespace, clusterName, "Ready", "False", "NotProgressing", 10*time.Minute,
+		)).To(Succeed())
+
+		By("enabling DEBUG level logging on all three reporter candidates")
+		for _, suffix := range []string{"a", "b", "c"} {
+			Expect(utils.EnableInstanceManagerDebugLogs(
+				ctx, namespace, clusterName+"-r-"+suffix, instanceManagerImage,
+			)).To(Succeed())
+		}
+
+		scheme := runtime.NewScheme()
+		Expect(dbv1beta1.AddToScheme(scheme)).To(Succeed())
+		Expect(coordinationv1.AddToScheme(scheme)).To(Succeed())
+		config, err := clientcmd.NewNonInteractiveDeferredLoadingClientConfig(
+			clientcmd.NewDefaultClientConfigLoadingRules(), &clientcmd.ConfigOverrides{},
+		).ClientConfig()
+		Expect(err).NotTo(HaveOccurred())
+		kubeClient, err := client.NewWithWatch(config, client.Options{Scheme: scheme})
+		Expect(err).NotTo(HaveOccurred())
+
+		By("observing the namespaced Lease, its elected reporter, and a committed monitoring write")
+		first := waitForMonitoringLeader(ctx, kubeClient, key, "", 0)
+		initialRemoval := removeQuorumCondition(ctx, kubeClient, key, first.epoch)
+		events, err := kubeClient.Watch(ctx, &dbv1beta1.MongoDBList{}, &client.ListOptions{
+			Namespace:     namespace,
+			FieldSelector: fields.OneTermEqualSelector("metadata.name", clusterName),
+			Raw:           &metav1.ListOptions{ResourceVersion: initialRemoval.ResourceVersion},
+		})
+		Expect(err).NotTo(HaveOccurred())
+		DeferCleanup(events.Stop)
+
+		lastEpoch := initialRemoval.Status.Monitoring.Epoch
+		initialWrite := waitForWatchedMongoDB(ctx, events, &lastEpoch, func(mongodb *dbv1beta1.MongoDB) bool {
+			return mongodb.Status.Monitoring.Epoch == first.epoch && hasQuorumCondition(mongodb)
+		})
+		expectMonitoringWrite(ctx, namespace, first, initialWrite)
+
+		By("deleting the elected reporter Pod and waiting for a different reporter at a higher epoch")
+		_, err = utils.Run(exec.CommandContext(ctx, "kubectl", "delete", "pod", first.pod, "-n", namespace,
+			"--wait=false"))
+		Expect(err).NotTo(HaveOccurred())
+		successor := waitForMonitoringLeader(ctx, kubeClient, key, first.identity, first.epoch)
+
+		By("requiring the successor to restore a removed condition at its own epoch")
+		removal := removeQuorumCondition(ctx, kubeClient, key, successor.epoch)
+		waitForWatchedMongoDB(ctx, events, &lastEpoch, func(mongodb *dbv1beta1.MongoDB) bool {
+			return mongodb.ResourceVersion == removal.ResourceVersion
+		})
+		restored := waitForWatchedMongoDB(ctx, events, &lastEpoch, func(mongodb *dbv1beta1.MongoDB) bool {
+			return hasQuorumCondition(mongodb)
+		})
+		Expect(restored.Status.Monitoring.Epoch).To(Equal(successor.epoch))
+		expectMonitoringWrite(ctx, namespace, successor, restored)
+	})
 })
+
+type monitoringLeader struct {
+	pod      string
+	identity string
+	epoch    int32
+}
+
+func waitForMonitoringLeader(
+	ctx context.Context, kubeClient client.Client, key client.ObjectKey, previousIdentity string, previousEpoch int32,
+) monitoringLeader {
+	var leader monitoringLeader
+	Eventually(ctx, func(g Gomega) {
+		leaseKey := client.ObjectKey{Namespace: key.Namespace, Name: key.Name + "-instance-manager"}
+		lease := &coordinationv1.Lease{}
+		g.Expect(kubeClient.Get(ctx, leaseKey, lease)).To(Succeed())
+		g.Expect(lease.Spec.HolderIdentity).NotTo(BeNil())
+		identity := *lease.Spec.HolderIdentity
+		g.Expect(identity).NotTo(BeEmpty())
+		g.Expect(identity).NotTo(Equal(previousIdentity))
+		g.Expect(lease.Spec.LeaseTransitions).NotTo(BeNil())
+
+		mongodb := &dbv1beta1.MongoDB{}
+		g.Expect(kubeClient.Get(ctx, key, mongodb)).To(Succeed())
+		epoch := mongodb.Status.Monitoring.Epoch
+		g.Expect(epoch).To(BeNumerically(">", previousEpoch))
+		g.Expect(epoch).To(Equal(*lease.Spec.LeaseTransitions + 1))
+		g.Expect(hasQuorumCondition(mongodb)).To(BeTrue())
+
+		pod, _, found := strings.Cut(identity, ".")
+		g.Expect(found).To(BeTrue(), "expected the Lease holder to be a member hostname")
+		logs, err := leadershipWriteLogs(ctx, key.Namespace, pod)
+		g.Expect(err).NotTo(HaveOccurred())
+		g.Expect(logs).To(ContainElement(leadershipWriteLog{Message: "Became leader", Identity: identity}))
+		leader = monitoringLeader{pod: pod, identity: identity, epoch: epoch}
+	}, 3*time.Minute, time.Second).Should(Succeed())
+	return leader
+}
+
+func removeQuorumCondition(
+	ctx context.Context, kubeClient client.Client, key client.ObjectKey, epoch int32,
+) *dbv1beta1.MongoDB {
+	var updated *dbv1beta1.MongoDB
+	Eventually(ctx, func(g Gomega) {
+		mongodb := &dbv1beta1.MongoDB{}
+		g.Expect(kubeClient.Get(ctx, key, mongodb)).To(Succeed())
+		g.Expect(mongodb.Status.Monitoring.Epoch).To(Equal(epoch))
+		g.Expect(apiMeta.RemoveStatusCondition(&mongodb.Status.Conditions, dbv1beta1.ConditionNoQuorum)).To(BeTrue())
+		g.Expect(kubeClient.Status().Update(ctx, mongodb)).To(Succeed())
+		updated = mongodb
+	}, 30*time.Second, time.Second).Should(Succeed())
+	return updated
+}
+
+func hasQuorumCondition(mongodb *dbv1beta1.MongoDB) bool {
+	return apiMeta.FindStatusCondition(mongodb.Status.Conditions, dbv1beta1.ConditionNoQuorum) != nil
+}
+
+// Keep consuming the same watch across the handoff so intermediate epochs are checked.
+func waitForWatchedMongoDB(
+	ctx context.Context, events watch.Interface, lastEpoch *int32, match func(*dbv1beta1.MongoDB) bool,
+) *dbv1beta1.MongoDB {
+	waitCtx, cancel := context.WithTimeout(ctx, time.Minute)
+	defer cancel()
+	for {
+		select {
+		case <-waitCtx.Done():
+			Fail(fmt.Sprintf("timed out waiting for MongoDB watch event at or after epoch %d", *lastEpoch))
+			return nil
+		case event, open := <-events.ResultChan():
+			Expect(open).To(BeTrue(), "MongoDB watch closed before the expected status update")
+			Expect(event.Type).To(Equal(watch.Modified), "unexpected MongoDB watch event: %#v", event.Object)
+			mongodb, ok := event.Object.(*dbv1beta1.MongoDB)
+			Expect(ok).To(BeTrue(), "unexpected MongoDB watch object %T", event.Object)
+			epoch := mongodb.Status.Monitoring.Epoch
+			Expect(epoch).To(BeNumerically(">=", *lastEpoch), "epoch decreased at version %s", mongodb.ResourceVersion)
+			*lastEpoch = epoch
+			if match(mongodb) {
+				return mongodb
+			}
+		}
+	}
+}
+
+func expectMonitoringWrite(ctx context.Context, namespace string, leader monitoringLeader, mongodb *dbv1beta1.MongoDB) {
+	Eventually(ctx, func() ([]leadershipWriteLog, error) {
+		return leadershipWriteLogs(ctx, namespace, leader.pod)
+	}, 30*time.Second, time.Second).Should(ContainElement(leadershipWriteLog{
+		Message: "Updated MongoDB monitoring status", Identity: leader.identity,
+		Epoch: leader.epoch, ResourceVersion: mongodb.ResourceVersion,
+	}))
+}
 
 type leadershipWriteLog struct {
 	Message         string `json:"msg"`
