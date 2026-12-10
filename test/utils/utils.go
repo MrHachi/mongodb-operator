@@ -207,6 +207,74 @@ func WaitForMongoDBStatus(testNamespace, clusterName, phase, progressingStatus, 
 	return nil
 }
 
+// DelayPodAPITraffic adds one second of outbound Kubernetes API latency to a Kind Pod.
+// The caller must run any non-nil cleanup, even if setup returns an error.
+func DelayPodAPITraffic(ctx context.Context, namespace, pod string) (func(context.Context) error, error) {
+	node, err := Run(exec.CommandContext(ctx, "kubectl", "get", "pod", pod, "-n", namespace,
+		"-o", "jsonpath={.spec.nodeName}"))
+	if err != nil {
+		return nil, fmt.Errorf("get node for pod %s/%s: %w", namespace, pod, err)
+	}
+	node = strings.TrimSpace(node)
+	if node == "" {
+		return nil, fmt.Errorf("pod %s/%s has no assigned node", namespace, pod)
+	}
+
+	sandbox, err := Run(exec.CommandContext(ctx, "docker", "exec", node, "crictl", "pods",
+		"--namespace", namespace, "--name", "^"+pod+"$", "--state", "Ready", "-q"))
+	if err != nil {
+		return nil, fmt.Errorf("list ready sandboxes for pod %s/%s: %w", namespace, pod, err)
+	}
+	if count := len(strings.Fields(sandbox)); count != 1 {
+		return nil, fmt.Errorf("expected one ready sandbox for pod %s/%s, got %d", namespace, pod, count)
+	}
+	sandbox = strings.TrimSpace(sandbox)
+
+	pid, err := Run(exec.CommandContext(ctx, "docker", "exec", node, "crictl", "inspectp",
+		"-o", "go-template", "--template", "{{.info.pid}}", sandbox))
+	if err != nil {
+		return nil, fmt.Errorf("inspect pod sandbox %s: %w", sandbox, err)
+	}
+	pid = strings.TrimSpace(pid)
+	if value, err := strconv.Atoi(pid); err != nil || value < 1 {
+		return nil, fmt.Errorf("pod sandbox %s returned invalid PID %q", sandbox, pid)
+	}
+
+	apiIP, err := Run(exec.CommandContext(ctx, "kubectl", "get", "service", "kubernetes", "-n", "default",
+		"-o", "jsonpath={.spec.clusterIP}"))
+	if err != nil {
+		return nil, fmt.Errorf("get Kubernetes API Service IP: %w", err)
+	}
+	apiIP = strings.TrimSpace(apiIP)
+	if net.ParseIP(apiIP).To4() == nil {
+		return nil, fmt.Errorf("expected an IPv4 Kubernetes API Service address, got %q", apiIP)
+	}
+
+	tc := func(ctx context.Context, args ...string) error {
+		_, err := Run(exec.CommandContext(ctx, "docker",
+			append([]string{"exec", node, "nsenter", "-t", pid, "-n", "--", "tc"}, args...)...))
+		return err
+	}
+	if err := tc(ctx, "qdisc", "add", "dev", "eth0", "root", "handle", "1:", "prio", "bands", "3", "priomap",
+		"0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0"); err != nil {
+		return nil, fmt.Errorf("add root traffic queue: %w", err)
+	}
+	cleanup := func(ctx context.Context) error {
+		if err := tc(ctx, "qdisc", "del", "dev", "eth0", "root", "handle", "1:"); err != nil {
+			return fmt.Errorf("remove pod API traffic delay: %w", err)
+		}
+		return nil
+	}
+	if err := tc(ctx, "qdisc", "add", "dev", "eth0", "parent", "1:3", "handle", "30:", "netem", "delay", "1s"); err != nil {
+		return cleanup, fmt.Errorf("add one-second traffic delay: %w", err)
+	}
+	if err := tc(ctx, "filter", "add", "dev", "eth0", "parent", "1:", "protocol", "ip", "prio", "1", "u32",
+		"match", "ip", "dst", apiIP+"/32", "flowid", "1:3"); err != nil {
+		return cleanup, fmt.Errorf("route Kubernetes API traffic through the delay: %w", err)
+	}
+	return cleanup, nil
+}
+
 // EnableInstanceManagerDebugLogs switches the Pod to a DEBUG-enabled instance-manager image.
 func EnableInstanceManagerDebugLogs(ctx context.Context, namespace, pod, baseImage string) error {
 	const debugImage = "ghcr.io/mrhachi/mongodb-instance-manager:e2e-debug"

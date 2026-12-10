@@ -1,0 +1,144 @@
+//go:build e2e
+
+/*
+Copyright 2026.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/
+
+package e2e
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"os/exec"
+	"strings"
+	"time"
+
+	dbv1beta1 "github.com/MrHachi/mongodb-operator/api/v1beta1"
+	"github.com/MrHachi/mongodb-operator/test/utils"
+	. "github.com/onsi/ginkgo/v2"
+	. "github.com/onsi/gomega"
+	apiMeta "k8s.io/apimachinery/pkg/api/meta"
+	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/client-go/tools/clientcmd"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+)
+
+var _ = Describe("Instance-manager leadership", func() {
+	It("rejects a monitoring status update with a stale resourceVersion (S1)", func(ctx SpecContext) {
+		const testNamespace = "imgr-leadership-s1-e2e"
+		const clusterName = "imgr-leadership-s1"
+		const podName = clusterName + "-r-a"
+
+		createMongoDBTestNamespace(testNamespace)
+		Expect(utils.CreateMongoDBResourceWithReplicas(testNamespace, clusterName, 1)).To(Succeed())
+		Expect(utils.WaitForMongoDBStatus(
+			testNamespace, clusterName, "Ready", "False", "NotProgressing", 10*time.Minute,
+		)).To(Succeed())
+
+		By("enabling DEBUG in a test image of the instance manager")
+		Expect(utils.EnableInstanceManagerDebugLogs(ctx, testNamespace, podName, instanceManagerImage)).To(Succeed())
+
+		scheme := runtime.NewScheme()
+		Expect(dbv1beta1.AddToScheme(scheme)).To(Succeed())
+		config, err := clientcmd.NewNonInteractiveDeferredLoadingClientConfig(
+			clientcmd.NewDefaultClientConfigLoadingRules(), &clientcmd.ConfigOverrides{},
+		).ClientConfig()
+		Expect(err).NotTo(HaveOccurred())
+		kubeClient, err := client.New(config, client.Options{Scheme: scheme})
+		Expect(err).NotTo(HaveOccurred())
+
+		key := client.ObjectKey{Namespace: testNamespace, Name: clusterName}
+		By("waiting for the debug-enabled instance manager to become leader")
+		Eventually(ctx, func(g Gomega) {
+			logs, err := leadershipWriteLogs(ctx, testNamespace, podName)
+			g.Expect(err).NotTo(HaveOccurred())
+			g.Expect(logs).To(ContainElement(HaveField("Message", "Became leader")))
+		}, 2*time.Minute, time.Second).Should(Succeed())
+
+		By("delaying outbound Kubernetes API packets from the replica Pod by one second")
+		cleanup, err := utils.DelayPodAPITraffic(ctx, testNamespace, podName)
+		if cleanup != nil {
+			DeferCleanup(func(ctx SpecContext) error {
+				return cleanup(ctx)
+			}, NodeTimeout(15*time.Second))
+		}
+		Expect(err).NotTo(HaveOccurred())
+
+		By("committing a competing condition update after the reporter reads the CR")
+		Eventually(ctx, func(g Gomega) {
+			mongodb := &dbv1beta1.MongoDB{}
+			g.Expect(kubeClient.Get(ctx, key, mongodb)).To(Succeed())
+
+			quorum := apiMeta.FindStatusCondition(mongodb.Status.Conditions, dbv1beta1.ConditionNoQuorum)
+			g.Expect(quorum).NotTo(BeNil())
+
+			// A modified message gives the healthy reporter a status update to attempt.
+			quorum.Message = fmt.Sprintf("S1 fixture waiting for the reporter to refresh version %s.", mongodb.ResourceVersion)
+			g.Expect(kubeClient.Status().Update(ctx, mongodb)).To(Succeed())
+			version := mongodb.ResourceVersion
+			epoch := mongodb.Status.Monitoring.Epoch
+
+			var attempt leadershipWriteLog
+			g.Eventually(ctx, func() (leadershipWriteLog, error) {
+				logs, err := leadershipWriteLogs(ctx, testNamespace, podName)
+				for _, entry := range logs {
+					if entry.Message == "Updating MongoDB monitoring status" &&
+						entry.ResourceVersion == version && entry.Epoch == epoch {
+						attempt = entry
+						break
+					}
+				}
+				return attempt, err
+			}, 12*time.Second, 100*time.Millisecond).Should(HaveField("Identity", Not(BeEmpty())))
+
+			// Using the same version ensures this update wins the race against the
+			// reporter or fails and lets Eventually try again with a fresh version.
+			quorum = apiMeta.FindStatusCondition(mongodb.Status.Conditions, dbv1beta1.ConditionNoQuorum)
+			g.Expect(quorum).NotTo(BeNil())
+			quorum.Message = "S1 competing update committed."
+			g.Expect(kubeClient.Status().Update(ctx, mongodb)).To(Succeed())
+			g.Expect(mongodb.ResourceVersion).NotTo(Equal(version))
+
+			attempt.Message = "MongoDB monitoring status update conflicted"
+			g.Eventually(ctx, func() ([]leadershipWriteLog, error) {
+				return leadershipWriteLogs(ctx, testNamespace, podName)
+			}, 6*time.Second, 200*time.Millisecond).Should(ContainElement(attempt))
+		}, 3*time.Minute, 200*time.Millisecond).Should(Succeed())
+	})
+})
+
+type leadershipWriteLog struct {
+	Message         string `json:"msg"`
+	Identity        string `json:"identity"`
+	Epoch           int32  `json:"epoch"`
+	ResourceVersion string `json:"resource_version"`
+}
+
+func leadershipWriteLogs(ctx context.Context, namespace, pod string) ([]leadershipWriteLog, error) {
+	output, err := utils.Run(exec.CommandContext(ctx, "kubectl", "logs", "-n", namespace, pod,
+		"-c", "instance-manager", "--tail=100"))
+	if err != nil {
+		return nil, err
+	}
+	var logs []leadershipWriteLog
+	for line := range strings.SplitSeq(output, "\n") {
+		var entry leadershipWriteLog
+		if json.Unmarshal([]byte(line), &entry) == nil {
+			logs = append(logs, entry)
+		}
+	}
+	return logs, nil
+}
