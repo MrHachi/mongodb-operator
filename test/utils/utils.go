@@ -157,6 +157,27 @@ func LoadImageToKindClusterWithName(name string) error {
 	return err
 }
 
+// CreateMongoDBTestNamespace replaces any leftover namespace and returns its cleanup.
+func CreateMongoDBTestNamespace(namespace string) (func() error, error) {
+	cmd := exec.Command("kubectl", "delete", "namespace", namespace,
+		"--ignore-not-found=true", "--wait=true", "--timeout=2m")
+	if _, err := Run(cmd); err != nil {
+		return nil, fmt.Errorf("delete leftover namespace %s: %w", namespace, err)
+	}
+
+	if _, err := Run(exec.Command("kubectl", "create", "namespace", namespace)); err != nil {
+		return nil, fmt.Errorf("create test namespace %s: %w", namespace, err)
+	}
+
+	return func() error {
+		cmd := exec.Command("kubectl", "delete", "namespace", namespace, "--wait=true", "--timeout=2m")
+		if _, err := Run(cmd); err != nil {
+			return fmt.Errorf("delete test namespace %s: %w", namespace, err)
+		}
+		return nil
+	}, nil
+}
+
 // CreateMongoDBResourceWithReplicas applies the MongoDB fixture for the requested replica count.
 func CreateMongoDBResourceWithReplicas(testNamespace, clusterName string, replicas int32) error {
 	_, sourceFile, _, ok := runtime.Caller(0)
@@ -265,7 +286,8 @@ func DelayPodAPITraffic(ctx context.Context, namespace, pod string) (func(contex
 		}
 		return nil
 	}
-	if err := tc(ctx, "qdisc", "add", "dev", "eth0", "parent", "1:3", "handle", "30:", "netem", "delay", "1s"); err != nil {
+	if err := tc(ctx, "qdisc", "add", "dev", "eth0", "parent", "1:3",
+		"handle", "30:", "netem", "delay", "1s"); err != nil {
 		return cleanup, fmt.Errorf("add one-second traffic delay: %w", err)
 	}
 	if err := tc(ctx, "filter", "add", "dev", "eth0", "parent", "1:", "protocol", "ip", "prio", "1", "u32",

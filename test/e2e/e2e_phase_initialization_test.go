@@ -168,7 +168,7 @@ var _ = Describe("MongoDB initialization", func() {
 		It("reports a ClusterIP replacement service as an unsafe mismatch", func() {
 			const testNamespace = "mongodb-service-drift-e2e"
 			const clusterName = "service-drift-e2e"
-			createMongoDBTestNamespace(testNamespace)
+			setupMongoDBTestNamespace(testNamespace)
 
 			By("creating a standard ClusterIP Service where the operator expects its headless Service")
 			cmd := exec.Command("kubectl", "create", "service", "clusterip", clusterName, "--tcp=27017:27017", "-n", testNamespace)

@@ -38,7 +38,7 @@ var _ = Describe("MongoDB Progressing phase", func() {
 		const testNamespace = "mongodb-progressing-e2e"
 		const clusterName = "progressing-e2e"
 
-		createMongoDBTestNamespace(testNamespace)
+		setupMongoDBTestNamespace(testNamespace)
 		Expect(utils.CreateMongoDBResourceWithReplicas(testNamespace, clusterName, 3)).To(Succeed())
 
 		By("waiting for initialization to finish and reconcile a Ready cluster")

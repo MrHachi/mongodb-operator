@@ -19,31 +19,19 @@ limitations under the License.
 package e2e
 
 import (
-	"os/exec"
-
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
 	"github.com/MrHachi/mongodb-operator/test/utils"
 )
 
-func createMongoDBTestNamespace(testNamespace string) {
-	By("removing any leftover namespace " + testNamespace)
-	cmd := exec.Command("kubectl", "delete", "namespace", testNamespace,
-		"--ignore-not-found=true", "--wait=true", "--timeout=2m")
-	_, err := utils.Run(cmd)
-	Expect(err).NotTo(HaveOccurred())
-
-	By("creating namespace " + testNamespace)
-	cmd = exec.Command("kubectl", "create", "namespace", testNamespace)
-	_, err = utils.Run(cmd)
-	Expect(err).NotTo(HaveOccurred())
-	DeferCleanup(func() {
+func setupMongoDBTestNamespace(testNamespace string) {
+	By("creating a fresh namespace " + testNamespace)
+	cleanup, err := utils.CreateMongoDBTestNamespace(testNamespace)
+	ExpectWithOffset(1, err).NotTo(HaveOccurred())
+	DeferCleanup(func() error {
 		By("deleting namespace " + testNamespace)
-		cmd := exec.Command("kubectl", "delete", "namespace", testNamespace,
-			"--wait=true", "--timeout=2m")
-		_, err := utils.Run(cmd)
-		Expect(err).NotTo(HaveOccurred())
+		return cleanup()
 	})
 }
 
@@ -52,6 +40,6 @@ func createMongoDBResource(testNamespace, clusterName string) {
 }
 
 func createMongoDBTestResource(testNamespace, clusterName string) {
-	createMongoDBTestNamespace(testNamespace)
+	setupMongoDBTestNamespace(testNamespace)
 	createMongoDBResource(testNamespace, clusterName)
 }
