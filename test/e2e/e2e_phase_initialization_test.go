@@ -137,14 +137,18 @@ var _ = Describe("MongoDB initialization", func() {
 			}, 3*time.Minute).Should(Succeed())
 
 			By("waiting for initialization to resume")
-			utils.WaitForMongoDBStatus(testNamespace, clusterName, "Ready", "False", "NotProgressing", 10*time.Minute)
+			Expect(utils.WaitForMongoDBStatus(
+				testNamespace, clusterName, "Ready", "False", "NotProgressing", 10*time.Minute,
+			)).To(Succeed())
 		})
 
 		It("reports incomplete admin credentials in lifecycle conditions", func() {
 			const testNamespace = "mongodb-credentials-e2e"
 			const clusterName = "credentials-e2e"
 			createMongoDBTestResource(testNamespace, clusterName)
-			utils.WaitForMongoDBStatus(testNamespace, clusterName, "Ready", "False", "NotProgressing", 10*time.Minute)
+			Expect(utils.WaitForMongoDBStatus(
+				testNamespace, clusterName, "Ready", "False", "NotProgressing", 10*time.Minute,
+			)).To(Succeed())
 
 			By("removing the username from the managed credentials Secret")
 			cmd := exec.Command("kubectl", "patch", "secret", clusterName+"-admin-credentials", "-n", testNamespace,
@@ -156,7 +160,9 @@ var _ = Describe("MongoDB initialization", func() {
 				"--type=merge", "-p", `{"status":{"phase":"Initializing"}}`)
 			_, err = utils.Run(cmd)
 			Expect(err).NotTo(HaveOccurred())
-			utils.WaitForMongoDBStatus(testNamespace, clusterName, "Initializing", "False", "CredentialsIncomplete", 3*time.Minute)
+			Expect(utils.WaitForMongoDBStatus(
+				testNamespace, clusterName, "Initializing", "False", "CredentialsIncomplete", 3*time.Minute,
+			)).To(Succeed())
 		})
 
 		It("reports a ClusterIP replacement service as an unsafe mismatch", func() {

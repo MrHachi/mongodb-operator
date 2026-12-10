@@ -48,7 +48,7 @@ func createMongoDBTestNamespace(testNamespace string) {
 }
 
 func createMongoDBResource(testNamespace, clusterName string) {
-	utils.CreateMongoDBResourceWithReplicas(testNamespace, clusterName, 0)
+	Expect(utils.CreateMongoDBResourceWithReplicas(testNamespace, clusterName, 0)).To(Succeed())
 }
 
 func createMongoDBTestResource(testNamespace, clusterName string) {

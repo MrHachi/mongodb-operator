@@ -20,17 +20,20 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"text/template"
 	"time"
 
 	. "github.com/onsi/ginkgo/v2" // nolint:revive,staticcheck
-	"github.com/onsi/gomega"
+	"k8s.io/apimachinery/pkg/util/wait"
 )
 
 const (
@@ -155,71 +158,97 @@ func LoadImageToKindClusterWithName(name string) error {
 }
 
 // CreateMongoDBResourceWithReplicas applies the MongoDB fixture for the requested replica count.
-func CreateMongoDBResourceWithReplicas(testNamespace, clusterName string, replicas int32) {
-	By("applying MongoDB resource " + clusterName)
-
+func CreateMongoDBResourceWithReplicas(testNamespace, clusterName string, replicas int32) error {
 	_, sourceFile, _, ok := runtime.Caller(0)
-	gomega.ExpectWithOffset(1, ok).To(gomega.BeTrue(), "Failed to locate e2e test source file")
+	if !ok {
+		return errors.New("locate MongoDB fixture source file")
+	}
 	manifestPath := filepath.Join(filepath.Dir(sourceFile), "..", "data", "mongodb-initializing.yaml")
 	manifestTemplate, err := template.ParseFiles(manifestPath)
-	gomega.ExpectWithOffset(1, err).NotTo(gomega.HaveOccurred())
+	if err != nil {
+		return fmt.Errorf("parse MongoDB fixture: %w", err)
+	}
 
 	var manifest bytes.Buffer
-	gomega.ExpectWithOffset(1, manifestTemplate.Execute(&manifest, struct {
+	if err := manifestTemplate.Execute(&manifest, struct {
 		Name, Namespace string
 		Replicas        int32
-	}{clusterName, testNamespace, replicas})).To(gomega.Succeed())
+	}{clusterName, testNamespace, replicas}); err != nil {
+		return fmt.Errorf("render MongoDB fixture: %w", err)
+	}
 
 	cmd := exec.Command("kubectl", "apply", "-f", "-")
 	cmd.Stdin = &manifest
-	_, err = Run(cmd)
-	gomega.ExpectWithOffset(1, err).NotTo(gomega.HaveOccurred())
+	if _, err := Run(cmd); err != nil {
+		return fmt.Errorf("apply MongoDB fixture %s/%s: %w", testNamespace, clusterName, err)
+	}
+	return nil
 }
 
 // WaitForMongoDBStatus waits for the phase and Progressing condition to match.
 func WaitForMongoDBStatus(testNamespace, clusterName, phase, progressingStatus, progressingReason string,
 	timeout time.Duration,
-) {
-	gomega.EventuallyWithOffset(1, func(g gomega.Gomega) {
-		cmd := exec.Command("kubectl", "get", "mongodb", clusterName, "-n", testNamespace, "-o",
-			"jsonpath={.status.phase}{\"/\"}{.status.conditions[?(@.type=='Progressing')].status}{\"/\"}{.status.conditions[?(@.type=='Progressing')].reason}")
-		output, err := Run(cmd)
-		g.Expect(err).NotTo(gomega.HaveOccurred())
-		g.Expect(output).To(gomega.Equal(phase + "/" + progressingStatus + "/" + progressingReason))
-	}, timeout).Should(gomega.Succeed())
+) error {
+	expected := strings.Join([]string{phase, progressingStatus, progressingReason}, "/")
+	var lastStatus string
+	var lastReadErr error
+	readStatus := func(ctx context.Context) (bool, error) {
+		const statusPath = `jsonpath={.status.phase}{"/"}{.status.conditions[?(@.type=='Progressing')].status}` +
+			`{"/"}{.status.conditions[?(@.type=='Progressing')].reason}`
+		lastStatus, lastReadErr = Run(exec.CommandContext(ctx, "kubectl", "get", "mongodb", clusterName,
+			"-n", testNamespace, "-o", statusPath))
+		return lastReadErr == nil && lastStatus == expected, nil
+	}
+	err := wait.PollUntilContextTimeout(context.Background(), time.Second, timeout, true, readStatus)
+	if err != nil {
+		return fmt.Errorf("wait for MongoDB %s/%s status %q (last output %q): %w",
+			testNamespace, clusterName, expected, lastStatus, errors.Join(err, lastReadErr))
+	}
+	return nil
 }
 
 // EnableInstanceManagerDebugLogs switches the Pod to a DEBUG-enabled instance-manager image.
-func EnableInstanceManagerDebugLogs(ctx context.Context, namespace, pod, baseImage string) {
+func EnableInstanceManagerDebugLogs(ctx context.Context, namespace, pod, baseImage string) error {
 	const debugImage = "ghcr.io/mrhachi/mongodb-instance-manager:e2e-debug"
 
-	By("enabling DEBUG in a test image of the instance manager")
 	build := exec.CommandContext(ctx, "docker", "build", "-t", debugImage, "-f", "-", ".")
 	build.Stdin = strings.NewReader(fmt.Sprintf("FROM %s\nENV LOG_LEVEL=DEBUG\n", baseImage))
-	_, err := Run(build)
-	gomega.ExpectWithOffset(1, err).NotTo(gomega.HaveOccurred())
-	gomega.ExpectWithOffset(1, LoadImageToKindClusterWithName(debugImage)).To(gomega.Succeed())
-
-	kubectl := func(args ...string) (string, error) {
-		commandCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
-		defer cancel()
-		return Run(exec.CommandContext(commandCtx, "kubectl", args...))
+	if _, err := Run(build); err != nil {
+		return fmt.Errorf("build DEBUG instance-manager image: %w", err)
 	}
-	containerID := func() (string, error) {
-		id, err := kubectl("get", "pod", pod, "-n", namespace,
-			"-o", "jsonpath={.status.containerStatuses[?(@.name=='instance-manager')].containerID}")
+	if err := LoadImageToKindClusterWithName(debugImage); err != nil {
+		return fmt.Errorf("load DEBUG instance-manager image: %w", err)
+	}
+
+	containerID := func(ctx context.Context) (string, error) {
+		id, err := Run(exec.CommandContext(ctx, "kubectl", "get", "pod", pod, "-n", namespace,
+			"-o", "jsonpath={.status.containerStatuses[?(@.name=='instance-manager')].containerID}"))
 		return strings.TrimSpace(id), err
 	}
-	previousID, err := containerID()
-	gomega.ExpectWithOffset(1, err).NotTo(gomega.HaveOccurred())
-	gomega.ExpectWithOffset(1, previousID).NotTo(gomega.BeEmpty())
+	previousID, err := containerID(ctx)
+	if err != nil {
+		return fmt.Errorf("read instance-manager container ID: %w", err)
+	}
+	if previousID == "" {
+		return fmt.Errorf("pod %s/%s has no instance-manager container ID", namespace, pod)
+	}
 
-	_, err = kubectl("set", "image", "-n", namespace,
-		"pod/"+pod, "instance-manager="+debugImage)
-	gomega.ExpectWithOffset(1, err).NotTo(gomega.HaveOccurred())
-	gomega.EventuallyWithOffset(1, ctx, containerID, 2*time.Minute, time.Second).Should(
-		gomega.And(gomega.Not(gomega.BeEmpty()), gomega.Not(gomega.Equal(previousID))),
-	)
+	if _, err := Run(exec.CommandContext(ctx, "kubectl", "set", "image", "-n", namespace,
+		"pod/"+pod, "instance-manager="+debugImage)); err != nil {
+		return fmt.Errorf("set DEBUG instance-manager image: %w", err)
+	}
+
+	var lastReadErr error
+	err = wait.PollUntilContextTimeout(ctx, time.Second, 2*time.Minute, true, func(ctx context.Context) (bool, error) {
+		id, err := containerID(ctx)
+		lastReadErr = err
+		return err == nil && id != "" && id != previousID, nil
+	})
+	if err != nil {
+		return fmt.Errorf("wait for DEBUG instance-manager container in pod %s/%s: %w",
+			namespace, pod, errors.Join(err, lastReadErr))
+	}
+	return nil
 }
 
 // GetNonEmptyLines converts given command output string into individual objects
