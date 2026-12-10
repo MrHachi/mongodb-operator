@@ -39,22 +39,22 @@ var _ = Describe("MongoDB Progressing phase", func() {
 		const clusterName = "progressing-e2e"
 
 		createMongoDBTestNamespace(testNamespace)
-		createMongoDBResourceWithReplicas(testNamespace, clusterName, 3)
+		utils.CreateMongoDBResourceWithReplicas(testNamespace, clusterName, 3)
 
 		By("waiting for initialization to finish and reconcile a Ready cluster")
-		waitForMongoDBStatus(testNamespace, clusterName, "Ready", "False", "NotProgressing", 10*time.Minute)
+		utils.WaitForMongoDBStatus(testNamespace, clusterName, "Ready", "False", "NotProgressing", 10*time.Minute)
 
 		By("starting a client that continuously writes and reads through the cluster Service")
 		startMongoDBAvailabilityClient(testNamespace, clusterName)
 
 		By("checking that scale-out adds the two desired members one at a time")
 		assertReplicaCountChangesByAtMostOne(testNamespace, clusterName, 3, 10*time.Minute)
-		waitForMongoDBStatus(testNamespace, clusterName, "Ready", "False", "NotProgressing", 10*time.Minute)
+		utils.WaitForMongoDBStatus(testNamespace, clusterName, "Ready", "False", "NotProgressing", 10*time.Minute)
 
 		By("scaling in to one member")
 		patchReplicaCount(testNamespace, clusterName, 1)
 		assertReplicaCountChangesByAtMostOne(testNamespace, clusterName, 1, 10*time.Minute)
-		waitForMongoDBStatus(testNamespace, clusterName, "Ready", "False", "NotProgressing", 10*time.Minute)
+		utils.WaitForMongoDBStatus(testNamespace, clusterName, "Ready", "False", "NotProgressing", 10*time.Minute)
 
 		By("confirming two member PVCs were jettisoned")
 		jettisonedPVCs := listPVCsWithStatus(testNamespace, clusterName, "jettisoned")
@@ -63,7 +63,7 @@ var _ = Describe("MongoDB Progressing phase", func() {
 		By("scaling back out to two members")
 		patchReplicaCount(testNamespace, clusterName, 2)
 		assertReplicaCountChangesByAtMostOne(testNamespace, clusterName, 2, 10*time.Minute)
-		waitForMongoDBStatus(testNamespace, clusterName, "Ready", "False", "NotProgressing", 10*time.Minute)
+		utils.WaitForMongoDBStatus(testNamespace, clusterName, "Ready", "False", "NotProgressing", 10*time.Minute)
 
 		By("confirming one of the jettisoned PVCs was reclaimed by the added member")
 		Eventually(func(g Gomega) {

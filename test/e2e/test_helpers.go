@@ -19,12 +19,7 @@ limitations under the License.
 package e2e
 
 import (
-	"bytes"
 	"os/exec"
-	"path/filepath"
-	"runtime"
-	"text/template"
-	"time"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -53,41 +48,10 @@ func createMongoDBTestNamespace(testNamespace string) {
 }
 
 func createMongoDBResource(testNamespace, clusterName string) {
-	createMongoDBResourceWithReplicas(testNamespace, clusterName, 0)
-}
-
-func createMongoDBResourceWithReplicas(testNamespace, clusterName string, replicas int32) {
-	By("applying MongoDB resource " + clusterName)
-
-	_, sourceFile, _, ok := runtime.Caller(0)
-	Expect(ok).To(BeTrue(), "Failed to locate e2e test source file")
-	manifestPath := filepath.Join(filepath.Dir(sourceFile), "..", "data", "mongodb-initializing.yaml")
-	manifestTemplate, err := template.ParseFiles(manifestPath)
-	Expect(err).NotTo(HaveOccurred())
-
-	var manifest bytes.Buffer
-	Expect(manifestTemplate.Execute(&manifest, struct {
-		Name, Namespace string
-		Replicas        int32
-	}{clusterName, testNamespace, replicas})).To(Succeed())
-
-	cmd := exec.Command("kubectl", "apply", "-f", "-")
-	cmd.Stdin = &manifest
-	_, err = utils.Run(cmd)
-	Expect(err).NotTo(HaveOccurred())
+	utils.CreateMongoDBResourceWithReplicas(testNamespace, clusterName, 0)
 }
 
 func createMongoDBTestResource(testNamespace, clusterName string) {
 	createMongoDBTestNamespace(testNamespace)
 	createMongoDBResource(testNamespace, clusterName)
-}
-
-func waitForMongoDBStatus(testNamespace, clusterName, phase, progressingStatus, progressingReason string, timeout time.Duration) {
-	Eventually(func(g Gomega) {
-		cmd := exec.Command("kubectl", "get", "mongodb", clusterName, "-n", testNamespace,
-			"-o", "jsonpath={.status.phase}{\"/\"}{.status.conditions[?(@.type=='Progressing')].status}{\"/\"}{.status.conditions[?(@.type=='Progressing')].reason}")
-		output, err := utils.Run(cmd)
-		g.Expect(err).NotTo(HaveOccurred())
-		g.Expect(output).To(Equal(phase + "/" + progressingStatus + "/" + progressingReason))
-	}, timeout).Should(Succeed())
 }
