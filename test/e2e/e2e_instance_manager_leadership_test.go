@@ -116,10 +116,14 @@ var _ = Describe("Instance-manager leadership", func() {
 			g.Expect(kubeClient.Status().Update(ctx, mongodb)).To(Succeed())
 			g.Expect(mongodb.ResourceVersion).NotTo(Equal(version))
 
-			attempt.Message = "MongoDB monitoring status update conflicted"
 			g.Eventually(ctx, func() ([]leadershipWriteLog, error) {
 				return leadershipWriteLogs(ctx, testNamespace, podName)
-			}, 6*time.Second, 200*time.Millisecond).Should(ContainElement(attempt))
+			}, 6*time.Second, 200*time.Millisecond).Should(ContainElement(And(
+				HaveField("Message", "MongoDB monitoring status update conflicted"),
+				HaveField("Identity", attempt.Identity),
+				HaveField("Epoch", attempt.Epoch),
+				HaveField("ResourceVersion", attempt.ResourceVersion),
+			)))
 		}, 3*time.Minute, 200*time.Millisecond).Should(Succeed())
 	})
 
@@ -141,15 +145,7 @@ var _ = Describe("Instance-manager leadership", func() {
 			)).To(Succeed())
 		}
 
-		scheme := runtime.NewScheme()
-		Expect(dbv1beta1.AddToScheme(scheme)).To(Succeed())
-		Expect(coordinationv1.AddToScheme(scheme)).To(Succeed())
-		config, err := clientcmd.NewNonInteractiveDeferredLoadingClientConfig(
-			clientcmd.NewDefaultClientConfigLoadingRules(), &clientcmd.ConfigOverrides{},
-		).ClientConfig()
-		Expect(err).NotTo(HaveOccurred())
-		kubeClient, err := client.NewWithWatch(config, client.Options{Scheme: scheme})
-		Expect(err).NotTo(HaveOccurred())
+		kubeClient := newLeadershipTestClient()
 
 		By("observing the namespaced Lease, its elected reporter, and a committed monitoring write")
 		first := waitForMonitoringLeader(ctx, kubeClient, key, "", 0)
@@ -185,7 +181,81 @@ var _ = Describe("Instance-manager leadership", func() {
 		Expect(restored.Status.Monitoring.Epoch).To(Equal(successor.epoch))
 		expectMonitoringWrite(ctx, namespace, successor, restored)
 	})
+
+	It("fences a stale reporter and releases its Lease", func(ctx SpecContext) {
+		const namespace = "imgr-leadership-fence-e2e"
+		const clusterName = "imgr-leadership-fence"
+		key := client.ObjectKey{Namespace: namespace, Name: clusterName}
+		leaseKey := client.ObjectKey{Namespace: namespace, Name: clusterName + "-instance-manager"}
+
+		setupMongoDBTestNamespace(namespace)
+		Expect(utils.CreateMongoDBResourceWithReplicas(namespace, clusterName, 1)).To(Succeed())
+		Expect(utils.WaitForMongoDBStatus(
+			namespace, clusterName, "Ready", "False", "NotProgressing", 10*time.Minute,
+		)).To(Succeed())
+
+		kubeClient := newLeadershipTestClient()
+		reporter := waitForMonitoringLeader(ctx, kubeClient, key, "", 0)
+
+		By("advancing the CR epoch and removing a condition while the reporter still holds the Lease")
+		// Keep this single candidate fenced throughout the test, including any reacquisition attempts.
+		fencedEpoch := reporter.epoch + 100
+		Eventually(ctx, func(g Gomega) {
+			lease := &coordinationv1.Lease{}
+			g.Expect(kubeClient.Get(ctx, leaseKey, lease)).To(Succeed())
+			g.Expect(lease.Spec.HolderIdentity).To(HaveValue(Equal(reporter.identity)))
+
+			mongodb := &dbv1beta1.MongoDB{}
+			g.Expect(kubeClient.Get(ctx, key, mongodb)).To(Succeed())
+			g.Expect(mongodb.Status.Monitoring.Epoch).To(Equal(reporter.epoch))
+
+			g.Expect(apiMeta.RemoveStatusCondition(&mongodb.Status.Conditions, dbv1beta1.ConditionNoQuorum)).To(BeTrue())
+
+			mongodb.Status.Monitoring.Epoch = fencedEpoch
+			g.Expect(kubeClient.Status().Update(ctx, mongodb)).To(Succeed())
+		}, 30*time.Second, time.Second).Should(Succeed())
+
+		By("observing the stale-epoch warning from that reporter")
+		epochMismatch := fmt.Sprintf("monitoring epoch %d differs from MongoDB status epoch %d", reporter.epoch, fencedEpoch)
+		Eventually(ctx, func() ([]leadershipWriteLog, error) {
+			return leadershipWriteLogs(ctx, namespace, reporter.pod)
+		}, time.Minute, time.Second).Should(ContainElement(And(
+			HaveField("Level", "WARN"),
+			HaveField("Message", "Monitoring stopped"),
+			HaveField("Identity", reporter.identity),
+			HaveField("Epoch", reporter.epoch),
+			HaveField("Error", ContainSubstring(epochMismatch)),
+			HaveField("Error", ContainSubstring("stale leadership epoch")),
+		)))
+
+		By("observing the Lease release and checking that the missing condition stays absent")
+		Eventually(ctx, func(g Gomega) {
+			lease := &coordinationv1.Lease{}
+			g.Expect(kubeClient.Get(ctx, leaseKey, lease)).To(Succeed())
+			g.Expect(lease.Spec.HolderIdentity).NotTo(HaveValue(Equal(reporter.identity)))
+		}, time.Minute, time.Second).Should(Succeed())
+
+		Consistently(ctx, func(g Gomega) {
+			mongodb := &dbv1beta1.MongoDB{}
+			g.Expect(kubeClient.Get(ctx, key, mongodb)).To(Succeed())
+			g.Expect(mongodb.Status.Monitoring.Epoch).To(Equal(fencedEpoch))
+			g.Expect(hasQuorumCondition(mongodb)).To(BeFalse(), "the fenced reporter restored NoQuorum")
+		}, 10*time.Second, time.Second).Should(Succeed())
+	})
 })
+
+func newLeadershipTestClient() client.WithWatch {
+	scheme := runtime.NewScheme()
+	Expect(dbv1beta1.AddToScheme(scheme)).To(Succeed())
+	Expect(coordinationv1.AddToScheme(scheme)).To(Succeed())
+	config, err := clientcmd.NewNonInteractiveDeferredLoadingClientConfig(
+		clientcmd.NewDefaultClientConfigLoadingRules(), &clientcmd.ConfigOverrides{},
+	).ClientConfig()
+	Expect(err).NotTo(HaveOccurred())
+	kubeClient, err := client.NewWithWatch(config, client.Options{Scheme: scheme})
+	Expect(err).NotTo(HaveOccurred())
+	return kubeClient
+}
 
 type monitoringLeader struct {
 	pod      string
@@ -218,7 +288,7 @@ func waitForMonitoringLeader(
 		g.Expect(found).To(BeTrue(), "expected the Lease holder to be a member hostname")
 		logs, err := leadershipWriteLogs(ctx, key.Namespace, pod)
 		g.Expect(err).NotTo(HaveOccurred())
-		g.Expect(logs).To(ContainElement(leadershipWriteLog{Message: "Became leader", Identity: identity}))
+		g.Expect(logs).To(ContainElement(leadershipWriteLog{Level: "INFO", Message: "Became leader", Identity: identity}))
 		leader = monitoringLeader{pod: pod, identity: identity, epoch: epoch}
 	}, 3*time.Minute, time.Second).Should(Succeed())
 	return leader
@@ -273,16 +343,18 @@ func expectMonitoringWrite(ctx context.Context, namespace string, leader monitor
 	Eventually(ctx, func() ([]leadershipWriteLog, error) {
 		return leadershipWriteLogs(ctx, namespace, leader.pod)
 	}, 30*time.Second, time.Second).Should(ContainElement(leadershipWriteLog{
-		Message: "Updated MongoDB monitoring status", Identity: leader.identity,
+		Level: "DEBUG", Message: "Updated MongoDB monitoring status", Identity: leader.identity,
 		Epoch: leader.epoch, ResourceVersion: mongodb.ResourceVersion,
 	}))
 }
 
 type leadershipWriteLog struct {
+	Level           string `json:"level"`
 	Message         string `json:"msg"`
 	Identity        string `json:"identity"`
 	Epoch           int32  `json:"epoch"`
 	ResourceVersion string `json:"resource_version"`
+	Error           string `json:"error"`
 }
 
 func leadershipWriteLogs(ctx context.Context, namespace, pod string) ([]leadershipWriteLog, error) {
