@@ -42,8 +42,8 @@ import (
 
 var _ = Describe("Instance-manager leadership", func() {
 	It("rejects a monitoring status update with a stale resourceVersion", func(ctx SpecContext) {
-		const testNamespace = "imgr-leadership-s1-e2e"
-		const clusterName = "imgr-leadership-s1"
+		const testNamespace = "imgr-leadership-e2e"
+		const clusterName = "imgr-leadership"
 		const podName = clusterName + "-r-a"
 
 		setupMongoDBTestNamespace(testNamespace)
@@ -90,7 +90,7 @@ var _ = Describe("Instance-manager leadership", func() {
 			g.Expect(quorum).NotTo(BeNil())
 
 			// A modified message gives the healthy reporter a status update to attempt.
-			quorum.Message = fmt.Sprintf("S1 fixture waiting for the reporter to refresh version %s.", mongodb.ResourceVersion)
+			quorum.Message = fmt.Sprintf("Fixture waiting for the reporter to refresh version %s.", mongodb.ResourceVersion)
 			g.Expect(kubeClient.Status().Update(ctx, mongodb)).To(Succeed())
 			version := mongodb.ResourceVersion
 			epoch := mongodb.Status.Monitoring.Epoch
@@ -112,7 +112,7 @@ var _ = Describe("Instance-manager leadership", func() {
 			// reporter or fails and lets Eventually try again with a fresh version.
 			quorum = apiMeta.FindStatusCondition(mongodb.Status.Conditions, dbv1beta1.ConditionNoQuorum)
 			g.Expect(quorum).NotTo(BeNil())
-			quorum.Message = "S1 competing update committed."
+			quorum.Message = "Competing update committed."
 			g.Expect(kubeClient.Status().Update(ctx, mongodb)).To(Succeed())
 			g.Expect(mongodb.ResourceVersion).NotTo(Equal(version))
 

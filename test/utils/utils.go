@@ -228,37 +228,45 @@ func WaitForMongoDBStatus(testNamespace, clusterName, phase, progressingStatus, 
 	return nil
 }
 
-// DelayPodAPITraffic adds one second of outbound Kubernetes API latency to a Kind Pod.
-// The caller must run any non-nil cleanup, even if setup returns an error.
-func DelayPodAPITraffic(ctx context.Context, namespace, pod string) (func(context.Context) error, error) {
+func kindPodNetworkNamespace(ctx context.Context, namespace, pod string) (nodeName, sandboxPID string, err error) {
 	node, err := Run(exec.CommandContext(ctx, "kubectl", "get", "pod", pod, "-n", namespace,
 		"-o", "jsonpath={.spec.nodeName}"))
 	if err != nil {
-		return nil, fmt.Errorf("get node for pod %s/%s: %w", namespace, pod, err)
+		return "", "", fmt.Errorf("get node for pod %s/%s: %w", namespace, pod, err)
 	}
 	node = strings.TrimSpace(node)
 	if node == "" {
-		return nil, fmt.Errorf("pod %s/%s has no assigned node", namespace, pod)
+		return "", "", fmt.Errorf("pod %s/%s has no assigned node", namespace, pod)
 	}
 
 	sandbox, err := Run(exec.CommandContext(ctx, "docker", "exec", node, "crictl", "pods",
 		"--namespace", namespace, "--name", "^"+pod+"$", "--state", "Ready", "-q"))
 	if err != nil {
-		return nil, fmt.Errorf("list ready sandboxes for pod %s/%s: %w", namespace, pod, err)
+		return "", "", fmt.Errorf("list ready sandboxes for pod %s/%s: %w", namespace, pod, err)
 	}
 	if count := len(strings.Fields(sandbox)); count != 1 {
-		return nil, fmt.Errorf("expected one ready sandbox for pod %s/%s, got %d", namespace, pod, count)
+		return "", "", fmt.Errorf("expected one ready sandbox for pod %s/%s, got %d", namespace, pod, count)
 	}
 	sandbox = strings.TrimSpace(sandbox)
 
 	pid, err := Run(exec.CommandContext(ctx, "docker", "exec", node, "crictl", "inspectp",
 		"-o", "go-template", "--template", "{{.info.pid}}", sandbox))
 	if err != nil {
-		return nil, fmt.Errorf("inspect pod sandbox %s: %w", sandbox, err)
+		return "", "", fmt.Errorf("inspect pod sandbox %s: %w", sandbox, err)
 	}
 	pid = strings.TrimSpace(pid)
 	if value, err := strconv.Atoi(pid); err != nil || value < 1 {
-		return nil, fmt.Errorf("pod sandbox %s returned invalid PID %q", sandbox, pid)
+		return "", "", fmt.Errorf("pod sandbox %s returned invalid PID %q", sandbox, pid)
+	}
+	return node, pid, nil
+}
+
+// DelayPodAPITraffic adds one second of outbound Kubernetes API latency to a Kind Pod.
+// The caller must run any non-nil cleanup, even if setup returns an error.
+func DelayPodAPITraffic(ctx context.Context, namespace, pod string) (func(context.Context) error, error) {
+	node, pid, err := kindPodNetworkNamespace(ctx, namespace, pod)
+	if err != nil {
+		return nil, err
 	}
 
 	apiIP, err := Run(exec.CommandContext(ctx, "kubectl", "get", "service", "kubernetes", "-n", "default",
@@ -293,6 +301,74 @@ func DelayPodAPITraffic(ctx context.Context, namespace, pod string) (func(contex
 	if err := tc(ctx, "filter", "add", "dev", "eth0", "parent", "1:", "protocol", "ip", "prio", "1", "u32",
 		"match", "ip", "dst", apiIP+"/32", "flowid", "1:3"); err != nil {
 		return cleanup, fmt.Errorf("route Kubernetes API traffic through the delay: %w", err)
+	}
+	return cleanup, nil
+}
+
+// PartitionMongoDBPeers drops MongoDB traffic in both directions between a Kind Pod
+// and the named peer Pods in its namespace. Run any non-nil cleanup, even after a setup error.
+func PartitionMongoDBPeers(
+	ctx context.Context, namespace, pod string, peers ...string,
+) (func(context.Context) error, error) {
+	if len(peers) == 0 {
+		return nil, errors.New("at least one MongoDB peer Pod is required")
+	}
+
+	var rules [][]string
+	for _, peer := range peers {
+		if peer == pod {
+			return nil, fmt.Errorf("cannot partition pod %s/%s from itself", namespace, pod)
+		}
+		output, err := Run(exec.CommandContext(ctx, "kubectl", "get", "pod", peer, "-n", namespace,
+			"-o", "jsonpath={.status.podIP}"))
+		if err != nil {
+			return nil, fmt.Errorf("get MongoDB peer pod %s/%s IP: %w", namespace, peer, err)
+		}
+		ip := net.ParseIP(strings.TrimSpace(output)).To4()
+		if ip == nil {
+			return nil, fmt.Errorf("MongoDB peer pod %s/%s has no IPv4 address: %q", namespace, peer, output)
+		}
+
+		rules = append(rules,
+			[]string{"INPUT", "-s", ip.String() + "/32", "-p", "tcp", "-m", "multiport", "--ports", "27017", "-j", "DROP"},
+			[]string{"OUTPUT", "-d", ip.String() + "/32", "-p", "tcp", "-m", "multiport", "--ports", "27017", "-j", "DROP"},
+		)
+	}
+
+	node, pid, err := kindPodNetworkNamespace(ctx, namespace, pod)
+	if err != nil {
+		return nil, err
+	}
+
+	iptables := func(ctx context.Context, args ...string) error {
+		_, err := Run(exec.CommandContext(ctx, "docker",
+			append([]string{"exec", node, "nsenter", "-t", pid, "-n", "--", "iptables", "-w", "5"}, args...)...))
+		return err
+	}
+
+	installed := 0
+	cleanup := func(ctx context.Context) error {
+		var cleanupErr error
+		for i := installed - 1; i >= 0; i-- {
+			rule := rules[i]
+			if rule == nil {
+				continue
+			}
+			if err := iptables(ctx, append([]string{"-D"}, rule...)...); err != nil {
+				cleanupErr = errors.Join(cleanupErr, fmt.Errorf("remove MongoDB peer partition rule: %w", err))
+				continue
+			}
+			rules[i] = nil
+		}
+		return cleanupErr
+	}
+
+	for _, rule := range rules {
+		args := append([]string{"-I", rule[0], "1"}, rule[1:]...)
+		if err := iptables(ctx, args...); err != nil {
+			return cleanup, fmt.Errorf("install MongoDB peer partition rule: %w", err)
+		}
+		installed++
 	}
 	return cleanup, nil
 }
