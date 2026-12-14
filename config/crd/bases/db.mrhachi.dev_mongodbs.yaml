@@ -47,8 +47,8 @@ spec:
                 minimum: 1
                 type: integer
               scaling:
-                description: Scaling configures how replica storage is retained and
-                  reclaimed.
+                default: {}
+                description: Scaling configures replica scaling and PVC retention.
                 properties:
                   drainThreshold:
                     default: 30s

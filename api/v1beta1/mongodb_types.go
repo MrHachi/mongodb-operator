@@ -111,7 +111,8 @@ type MongoDBSpec struct {
 	// +kubebuilder:default=1
 	Replicas int32 `json:"replicas"`
 
-	// Scaling configures how replica storage is retained and reclaimed.
+	// Scaling configures replica scaling and PVC retention.
+	// +kubebuilder:default={}
 	// +optional
 	Scaling MongoDBScalingSpec `json:"scaling,omitempty"`
 }

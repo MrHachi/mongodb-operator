@@ -60,11 +60,7 @@ func (r *MongoDBReconciler) reconcileReady(ctx context.Context, mongodb *dbv1bet
 }
 
 func (r *MongoDBReconciler) cleanupJettisonedPVCs(ctx context.Context, mongodb *dbv1beta1.MongoDB) error {
-	retentionPeriod := 24 * time.Hour
-	if mongodb.Spec.Scaling.PVCRetentionPeriod != nil {
-		retentionPeriod = mongodb.Spec.Scaling.PVCRetentionPeriod.Duration
-	}
-	cutoff := time.Now().Add(-retentionPeriod)
+	cutoff := time.Now().Add(-mongodb.Spec.GetPVCRetentionPeriod())
 	log := logf.FromContext(ctx)
 
 	pvcs := &corev1.PersistentVolumeClaimList{}

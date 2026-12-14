@@ -64,7 +64,7 @@ func (r *MongoDBReconciler) reconcileScaleIn(ctx context.Context, mongodb *dbv1b
 	}
 
 	// 2. Select a SECONDARY to drain
-	targetPod, err := selectScaleInCandidate(topology, config, pods, mongodb.Spec.Scaling.DrainThreshold.Duration)
+	targetPod, err := selectScaleInCandidate(topology, config, pods, mongodb.Spec.GetDrainThreshold())
 	if err != nil {
 		return r.waitForReconciliation(ctx, mongodb, "ScaleInDeferred", err.Error(), 15*time.Second)
 	}
@@ -179,7 +179,7 @@ func (r *MongoDBReconciler) drainReplicaScaleIn(ctx context.Context, mongodb *db
 		return r.waitForReconciliation(ctx, mongodb, "DrainCheckpointPending", fmt.Sprintf("Scale-in is waiting for Pod %s durable optime to reach the captured majority-commit checkpoint", pod.Name), 15*time.Second)
 	}
 
-	if err := verifyScaleInSafety(topology, config, member.ID, mongodb.Spec.Scaling.DrainThreshold.Duration); err != nil {
+	if err := verifyScaleInSafety(topology, config, member.ID, mongodb.Spec.GetDrainThreshold()); err != nil {
 		return r.waitForReconciliation(ctx, mongodb, "ScaleInDeferred", err.Error(), 15*time.Second)
 	}
 
