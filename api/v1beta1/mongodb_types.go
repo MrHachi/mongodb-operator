@@ -111,11 +111,27 @@ type MongoDBSpec struct {
 	// +kubebuilder:default=1
 	Replicas int32 `json:"replicas"`
 
+	// Scaling configures how replica storage is retained and reclaimed.
+	// +optional
+	Scaling MongoDBScalingSpec `json:"scaling,omitempty"`
+}
+
+// MongoDBScalingSpec defines replica scaling behavior.
+type MongoDBScalingSpec struct {
 	// DrainThreshold is the maximum replication lag for a secondary to be considered healthy for scale-in.
 	// +kubebuilder:default="30s"
 	// +kubebuilder:validation:XValidation:rule="duration(self) > duration('0s')",message="must be greater than 0s"
 	// +optional
 	DrainThreshold *metav1.Duration `json:"drainThreshold,omitempty"`
+
+	// PVC retention period for PVCs jettisoned during scale-in. Expired PVCs are
+	// removed during Ready phase reconciliation. Reconciliation runs hourly, so
+	// periods shorter than 1 hour may not be cleaned up in a timely manner.
+	// Defaults to 24 hours.
+	// +kubebuilder:default="24h"
+	// +kubebuilder:validation:XValidation:rule="duration(self) > duration('0s')",message="must be greater than 0s"
+	// +optional
+	PVCRetentionPeriod *metav1.Duration `json:"pvcRetentionPeriod,omitempty"`
 }
 
 // MongoDBStatus defines the observed state of MongoDB.

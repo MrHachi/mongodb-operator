@@ -39,14 +39,6 @@ spec:
           spec:
             description: spec defines the desired state of MongoDB
             properties:
-              drainThreshold:
-                default: 30s
-                description: DrainThreshold is the maximum replication lag for a secondary
-                  to be considered healthy for scale-in.
-                type: string
-                x-kubernetes-validations:
-                - message: must be greater than 0s
-                  rule: duration(self) > duration('0s')
               replicas:
                 default: 1
                 description: Replicas is the desired number of MongoDB replica Pods,
@@ -54,6 +46,30 @@ spec:
                 format: int32
                 minimum: 1
                 type: integer
+              scaling:
+                description: Scaling configures how replica storage is retained and
+                  reclaimed.
+                properties:
+                  drainThreshold:
+                    default: 30s
+                    description: DrainThreshold is the maximum replication lag for
+                      a secondary to be considered healthy for scale-in.
+                    type: string
+                    x-kubernetes-validations:
+                    - message: must be greater than 0s
+                      rule: duration(self) > duration('0s')
+                  pvcRetentionPeriod:
+                    default: 24h
+                    description: |-
+                      PVC retention period for PVCs jettisoned during scale-in. Expired PVCs are
+                      removed during Ready phase reconciliation. Reconciliation runs hourly, so
+                      periods shorter than 1 hour may not be cleaned up in a timely manner.
+                      Defaults to 24 hours.
+                    type: string
+                    x-kubernetes-validations:
+                    - message: must be greater than 0s
+                      rule: duration(self) > duration('0s')
+                type: object
             required:
             - replicas
             type: object
