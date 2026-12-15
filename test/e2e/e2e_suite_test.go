@@ -32,7 +32,7 @@ import (
 
 var (
 	// managerImage is the manager image to be built and loaded for testing.
-	managerImage = "ghcr.io/mrhachi/mongodb-operator-2:v0.0.1"
+	managerImage = "ghcr.io/mrhachi/mongodb-operator:v0.0.1"
 	// instanceManagerImage is the instance-manager image to be built and loaded for testing.
 	instanceManagerImage = "ghcr.io/mrhachi/mongodb-instance-manager:v0.1"
 	// shouldCleanupCertManager tracks whether CertManager was installed by this suite.
@@ -47,7 +47,7 @@ var (
 // To skip CertManager installation, set: CERT_MANAGER_INSTALL_SKIP=true
 func TestE2E(t *testing.T) {
 	RegisterFailHandler(Fail)
-	_, _ = fmt.Fprintf(GinkgoWriter, "Starting mongodb-operator-2 e2e test suite\n")
+	_, _ = fmt.Fprintf(GinkgoWriter, "Starting mongodb-operator e2e test suite\n")
 	RunSpecs(t, "e2e suite")
 }
 

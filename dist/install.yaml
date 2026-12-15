@@ -3,9 +3,9 @@ kind: Namespace
 metadata:
   labels:
     app.kubernetes.io/managed-by: kustomize
-    app.kubernetes.io/name: mongodb-operator-2
+    app.kubernetes.io/name: mongodb-operator
     control-plane: controller-manager
-  name: mongodb-operator-2-system
+  name: mongodb-operator-system
 ---
 apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
@@ -138,18 +138,18 @@ kind: ServiceAccount
 metadata:
   labels:
     app.kubernetes.io/managed-by: kustomize
-    app.kubernetes.io/name: mongodb-operator-2
-  name: mongodb-operator-2-controller-manager
-  namespace: mongodb-operator-2-system
+    app.kubernetes.io/name: mongodb-operator
+  name: mongodb-operator-controller-manager
+  namespace: mongodb-operator-system
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
   labels:
     app.kubernetes.io/managed-by: kustomize
-    app.kubernetes.io/name: mongodb-operator-2
-  name: mongodb-operator-2-leader-election-role
-  namespace: mongodb-operator-2-system
+    app.kubernetes.io/name: mongodb-operator
+  name: mongodb-operator-leader-election-role
+  namespace: mongodb-operator-system
 rules:
 - apiGroups:
   - ""
@@ -186,7 +186,7 @@ rules:
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
-  name: mongodb-operator-2-manager-role
+  name: mongodb-operator-manager-role
 rules:
 - apiGroups:
   - db.mrhachi.dev
@@ -218,7 +218,7 @@ rules:
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
-  name: mongodb-operator-2-metrics-auth-role
+  name: mongodb-operator-metrics-auth-role
 rules:
 - apiGroups:
   - authentication.k8s.io
@@ -236,7 +236,7 @@ rules:
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
-  name: mongodb-operator-2-metrics-reader
+  name: mongodb-operator-metrics-reader
 rules:
 - nonResourceURLs:
   - /metrics
@@ -248,8 +248,8 @@ kind: ClusterRole
 metadata:
   labels:
     app.kubernetes.io/managed-by: kustomize
-    app.kubernetes.io/name: mongodb-operator-2
-  name: mongodb-operator-2-mongodb-admin-role
+    app.kubernetes.io/name: mongodb-operator
+  name: mongodb-operator-mongodb-admin-role
 rules:
 - apiGroups:
   - db.mrhachi.dev
@@ -269,8 +269,8 @@ kind: ClusterRole
 metadata:
   labels:
     app.kubernetes.io/managed-by: kustomize
-    app.kubernetes.io/name: mongodb-operator-2
-  name: mongodb-operator-2-mongodb-editor-role
+    app.kubernetes.io/name: mongodb-operator
+  name: mongodb-operator-mongodb-editor-role
 rules:
 - apiGroups:
   - db.mrhachi.dev
@@ -296,8 +296,8 @@ kind: ClusterRole
 metadata:
   labels:
     app.kubernetes.io/managed-by: kustomize
-    app.kubernetes.io/name: mongodb-operator-2
-  name: mongodb-operator-2-mongodb-viewer-role
+    app.kubernetes.io/name: mongodb-operator
+  name: mongodb-operator-mongodb-viewer-role
 rules:
 - apiGroups:
   - db.mrhachi.dev
@@ -319,56 +319,56 @@ kind: RoleBinding
 metadata:
   labels:
     app.kubernetes.io/managed-by: kustomize
-    app.kubernetes.io/name: mongodb-operator-2
-  name: mongodb-operator-2-leader-election-rolebinding
-  namespace: mongodb-operator-2-system
+    app.kubernetes.io/name: mongodb-operator
+  name: mongodb-operator-leader-election-rolebinding
+  namespace: mongodb-operator-system
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: Role
-  name: mongodb-operator-2-leader-election-role
+  name: mongodb-operator-leader-election-role
 subjects:
 - kind: ServiceAccount
-  name: mongodb-operator-2-controller-manager
-  namespace: mongodb-operator-2-system
+  name: mongodb-operator-controller-manager
+  namespace: mongodb-operator-system
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
 metadata:
   labels:
     app.kubernetes.io/managed-by: kustomize
-    app.kubernetes.io/name: mongodb-operator-2
-  name: mongodb-operator-2-manager-rolebinding
+    app.kubernetes.io/name: mongodb-operator
+  name: mongodb-operator-manager-rolebinding
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: ClusterRole
-  name: mongodb-operator-2-manager-role
+  name: mongodb-operator-manager-role
 subjects:
 - kind: ServiceAccount
-  name: mongodb-operator-2-controller-manager
-  namespace: mongodb-operator-2-system
+  name: mongodb-operator-controller-manager
+  namespace: mongodb-operator-system
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
 metadata:
-  name: mongodb-operator-2-metrics-auth-rolebinding
+  name: mongodb-operator-metrics-auth-rolebinding
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: ClusterRole
-  name: mongodb-operator-2-metrics-auth-role
+  name: mongodb-operator-metrics-auth-role
 subjects:
 - kind: ServiceAccount
-  name: mongodb-operator-2-controller-manager
-  namespace: mongodb-operator-2-system
+  name: mongodb-operator-controller-manager
+  namespace: mongodb-operator-system
 ---
 apiVersion: v1
 kind: Service
 metadata:
   labels:
     app.kubernetes.io/managed-by: kustomize
-    app.kubernetes.io/name: mongodb-operator-2
+    app.kubernetes.io/name: mongodb-operator
     control-plane: controller-manager
-  name: mongodb-operator-2-controller-manager-metrics-service
-  namespace: mongodb-operator-2-system
+  name: mongodb-operator-controller-manager-metrics-service
+  namespace: mongodb-operator-system
 spec:
   ports:
   - name: https
@@ -376,7 +376,7 @@ spec:
     protocol: TCP
     targetPort: 8443
   selector:
-    app.kubernetes.io/name: mongodb-operator-2
+    app.kubernetes.io/name: mongodb-operator
     control-plane: controller-manager
 ---
 apiVersion: apps/v1
@@ -384,22 +384,22 @@ kind: Deployment
 metadata:
   labels:
     app.kubernetes.io/managed-by: kustomize
-    app.kubernetes.io/name: mongodb-operator-2
+    app.kubernetes.io/name: mongodb-operator
     control-plane: controller-manager
-  name: mongodb-operator-2-controller-manager
-  namespace: mongodb-operator-2-system
+  name: mongodb-operator-controller-manager
+  namespace: mongodb-operator-system
 spec:
   replicas: 1
   selector:
     matchLabels:
-      app.kubernetes.io/name: mongodb-operator-2
+      app.kubernetes.io/name: mongodb-operator
       control-plane: controller-manager
   template:
     metadata:
       annotations:
         kubectl.kubernetes.io/default-container: manager
       labels:
-        app.kubernetes.io/name: mongodb-operator-2
+        app.kubernetes.io/name: mongodb-operator
         control-plane: controller-manager
     spec:
       containers:
@@ -445,6 +445,6 @@ spec:
         runAsNonRoot: true
         seccompProfile:
           type: RuntimeDefault
-      serviceAccountName: mongodb-operator-2-controller-manager
+      serviceAccountName: mongodb-operator-controller-manager
       terminationGracePeriodSeconds: 10
       volumes: []

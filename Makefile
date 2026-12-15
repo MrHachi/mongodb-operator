@@ -75,7 +75,7 @@ test: manifests generate fmt vet setup-envtest ## Run tests.
 # - KUBECTL_KUBERC=true
 # CertManager is installed by default; skip with:
 # - CERT_MANAGER_INSTALL_SKIP=true
-KIND_CLUSTER ?= mongodb-operator-2-test-e2e
+KIND_CLUSTER ?= mongodb-operator-test-e2e
 E2E_PROCS ?= 1
 
 .PHONY: setup-test-e2e
@@ -148,10 +148,10 @@ PLATFORMS ?= linux/arm64,linux/amd64,linux/s390x,linux/ppc64le
 docker-buildx: ## Build and push docker image for the manager for cross-platform support
 	# copy op.Dockerfile and insert --platform=${BUILDPLATFORM} into op.Dockerfile.cross
 	sed -e '1 s/\(^FROM\)/FROM --platform=\$$\{BUILDPLATFORM\}/; t' -e ' 1,// s//FROM --platform=\$$\{BUILDPLATFORM\}/' op.Dockerfile > op.Dockerfile.cross
-	- $(CONTAINER_TOOL) buildx create --name mongodb-operator-2-builder
-	$(CONTAINER_TOOL) buildx use mongodb-operator-2-builder
+	- $(CONTAINER_TOOL) buildx create --name mongodb-operator-builder
+	$(CONTAINER_TOOL) buildx use mongodb-operator-builder
 	- $(CONTAINER_TOOL) buildx build --push --platform=$(PLATFORMS) --tag ${IMG} -f op.Dockerfile.cross .
-	- $(CONTAINER_TOOL) buildx rm mongodb-operator-2-builder
+	- $(CONTAINER_TOOL) buildx rm mongodb-operator-builder
 	rm op.Dockerfile.cross
 
 .PHONY: build-installer
@@ -276,9 +276,9 @@ endef
 ## Helm binary to use for deploying the chart
 HELM ?= helm
 ## Namespace to deploy the Helm release
-HELM_NAMESPACE ?= mongodb-operator-2-system
+HELM_NAMESPACE ?= mongodb-operator-system
 ## Name of the Helm release
-HELM_RELEASE ?= mongodb-operator-2
+HELM_RELEASE ?= mongodb-operator
 ## Path to the Helm chart directory
 HELM_CHART_DIR ?= charts/chart
 ## Additional arguments to pass to helm commands

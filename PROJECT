@@ -10,7 +10,7 @@ plugins:
   helm.kubebuilder.io/v2-alpha:
     manifests: dist/install.yaml
     output: charts
-projectName: mongodb-operator-2
+projectName: mongodb-operator
 repo: github.com/MrHachi/mongodb-operator
 resources:
 - api:

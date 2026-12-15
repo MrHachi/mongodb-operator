@@ -3,16 +3,16 @@ kind: RoleBinding
 metadata:
   labels:
     app.kubernetes.io/managed-by: {{ .Release.Service }}
-    app.kubernetes.io/name: {{ include "mongodb-operator-2.name" . }}
+    app.kubernetes.io/name: {{ include "mongodb-operator.name" . }}
     helm.sh/chart: {{ .Chart.Name }}-{{ .Chart.Version | replace "+" "_" }}
     app.kubernetes.io/instance: {{ .Release.Name }}
-  name: {{ include "mongodb-operator-2.resourceName" (dict "suffix" "leader-election-rolebinding" "context" $) }}
+  name: {{ include "mongodb-operator.resourceName" (dict "suffix" "leader-election-rolebinding" "context" $) }}
   namespace: {{ .Release.Namespace }}
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: Role
-  name: {{ include "mongodb-operator-2.resourceName" (dict "suffix" "leader-election-role" "context" $) }}
+  name: {{ include "mongodb-operator.resourceName" (dict "suffix" "leader-election-role" "context" $) }}
 subjects:
 - kind: ServiceAccount
-  name: {{ include "mongodb-operator-2.serviceAccountName" . }}
+  name: {{ include "mongodb-operator.serviceAccountName" . }}
   namespace: {{ .Release.Namespace }}

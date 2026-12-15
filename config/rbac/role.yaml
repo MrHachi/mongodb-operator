@@ -32,7 +32,7 @@ rules:
 - apiGroups:
   - ""
   resourceNames:
-  - mongodb-operator-2-controller-manager
+  - mongodb-operator-controller-manager
   resources:
   - serviceaccounts/token
   verbs:

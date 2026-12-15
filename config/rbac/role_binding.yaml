@@ -2,7 +2,7 @@ apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
 metadata:
   labels:
-    app.kubernetes.io/name: mongodb-operator-2
+    app.kubernetes.io/name: mongodb-operator
     app.kubernetes.io/managed-by: kustomize
   name: manager-rolebinding
 roleRef:

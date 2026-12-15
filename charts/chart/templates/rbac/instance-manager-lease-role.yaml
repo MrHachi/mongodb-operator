@@ -3,10 +3,10 @@ kind: ClusterRole
 metadata:
   labels:
     app.kubernetes.io/managed-by: {{ .Release.Service }}
-    app.kubernetes.io/name: {{ include "mongodb-operator-2.name" . }}
+    app.kubernetes.io/name: {{ include "mongodb-operator.name" . }}
     helm.sh/chart: {{ .Chart.Name }}-{{ .Chart.Version | replace "+" "_" }}
     app.kubernetes.io/instance: {{ .Release.Name }}
-  name: {{ include "mongodb-operator-2.resourceName" (dict "suffix" "instance-manager-lease-role" "context" $) }}
+  name: {{ include "mongodb-operator.resourceName" (dict "suffix" "instance-manager-lease-role" "context" $) }}
 rules:
 - apiGroups:
   - coordination.k8s.io

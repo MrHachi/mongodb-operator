@@ -1,4 +1,4 @@
-# mongodb-operator-2 - AI Agent Guide
+# mongodb-operator - AI Agent Guide
 
 ## Project Structure
 

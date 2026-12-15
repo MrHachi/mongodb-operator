@@ -11,14 +11,14 @@ metadata:
 {{- if .Values.rbac.namespaced }}
   namespace: {{ .Release.Namespace }}
 {{- end }}
-  name: {{ include "mongodb-operator-2.resourceName" (dict "suffix" "manager-role" "context" $) }}
+  name: {{ include "mongodb-operator.resourceName" (dict "suffix" "manager-role" "context" $) }}
 rules:
 - apiGroups:
   - rbac.authorization.k8s.io
   resources:
   - clusterroles
   resourceNames:
-  - {{ include "mongodb-operator-2.resourceName" (dict "suffix" "instance-manager-lease-role" "context" $) }}
+  - {{ include "mongodb-operator.resourceName" (dict "suffix" "instance-manager-lease-role" "context" $) }}
   verbs:
   - bind
 - apiGroups:
@@ -43,7 +43,7 @@ rules:
   resources:
   - serviceaccounts/token
   resourceNames:
-  - {{ include "mongodb-operator-2.serviceAccountName" . }}
+  - {{ include "mongodb-operator.serviceAccountName" . }}
   verbs:
   - create
 - apiGroups:

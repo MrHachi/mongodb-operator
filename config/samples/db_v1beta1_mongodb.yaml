@@ -2,7 +2,7 @@ apiVersion: db.mrhachi.dev/v1beta1
 kind: MongoDB
 metadata:
   labels:
-    app.kubernetes.io/name: mongodb-operator-2
+    app.kubernetes.io/name: mongodb-operator
     app.kubernetes.io/managed-by: kustomize
   name: mongodb-sample
 spec:
