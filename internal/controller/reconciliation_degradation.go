@@ -71,7 +71,7 @@ func hasDegradedStatusCondition(oldConditions, newConditions []metav1.Condition)
 // reconciliation. When degradation is reported, it provides the entry point
 // for condition-specific recovery; the stub currently allows phase processing
 // to continue without attempting recovery.
-func (r *MongoDBReconciler) reconcileDegradation(_ context.Context, mongodb *dbv1beta1.MongoDB) (recoveryResult, error) {
+func (r *MongoDBReconciler) reconcileDegradation(_ context.Context, mongodb *dbv1beta1.MongoDB) (recoveryResult, error) { //nolint:unparam // leave room for extension
 	degraded := apiMeta.FindStatusCondition(mongodb.Status.Conditions, dbv1beta1.ConditionDegraded)
 	if degraded == nil || degraded.Status != metav1.ConditionTrue {
 		return recoveryResult{Continue: true}, nil

@@ -90,7 +90,7 @@ func (r *MongoDBReconciler) Reconcile(ctx context.Context, req ctrl.Request) (re
 	mongodb := &dbv1beta1.MongoDB{}
 	defer func() {
 		if errors.Is(reconcileErr, errObservedGenerationChanged) {
-			result = ctrl.Result{Requeue: true}
+			result = ctrl.Result{RequeueAfter: 5 * time.Second}
 			reconcileErr = nil
 			return
 		}
@@ -130,7 +130,7 @@ func (r *MongoDBReconciler) Reconcile(ctx context.Context, req ctrl.Request) (re
 		if err := r.Patch(ctx, mongodb, client.MergeFrom(before)); err != nil {
 			return ctrl.Result{}, fmt.Errorf("add instance-manager RBAC finalizer: %w", err)
 		}
-		return ctrl.Result{Requeue: true}, nil
+		return ctrl.Result{RequeueAfter: 5 * time.Second}, nil
 	}
 
 	recoveryStatus, err := r.reconcileDegradation(ctx, mongodb)
