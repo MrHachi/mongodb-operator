@@ -1,0 +1,17 @@
+load("@rules_go//go:def.bzl", "go_library")
+
+go_library(
+    name = "mongodb",
+    srcs = [
+        "client.go",
+        "errors.go",
+    ],
+    importpath = "github.com/MrHachi/mongodb-operator/internal/manager/pkg/mongodb",
+    visibility = ["//:__subpackages__"],
+    deps = [
+        "//internal/mongodb",
+        "@org_mongodb_go_mongo_driver//bson",
+        "@org_mongodb_go_mongo_driver//mongo",
+        "@org_mongodb_go_mongo_driver//mongo/options",
+    ],
+)

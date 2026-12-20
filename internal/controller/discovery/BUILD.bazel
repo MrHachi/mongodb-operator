@@ -1,0 +1,13 @@
+load("@rules_go//go:def.bzl", "go_library")
+
+go_library(
+    name = "discovery",
+    srcs = ["discovery.go"],
+    importpath = "github.com/MrHachi/mongodb-operator/internal/controller/discovery",
+    visibility = ["//:__subpackages__"],
+    deps = [
+        "//internal/manager/pkg/client",
+        "//internal/mongodb",
+        "@io_k8s_api//core/v1:core",
+    ],
+)

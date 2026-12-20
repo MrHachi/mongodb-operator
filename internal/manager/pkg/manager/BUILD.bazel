@@ -1,0 +1,33 @@
+load("@rules_go//go:def.bzl", "go_library")
+
+go_library(
+    name = "manager",
+    srcs = [
+        "handlers.go",
+        "leadership.go",
+        "manager.go",
+        "monitor.go",
+        "router.go",
+    ],
+    importpath = "github.com/MrHachi/mongodb-operator/internal/manager/pkg/manager",
+    visibility = ["//:__subpackages__"],
+    deps = [
+        "//api/v1beta1",
+        "//internal/manager/pkg/api",
+        "//internal/manager/pkg/auth",
+        "//internal/manager/pkg/mongodb",
+        "//internal/manager/pkg/monitoring",
+        "//internal/mongodb",
+        "@com_github_go_chi_chi_v5//:chi",
+        "@io_k8s_api//coordination/v1:coordination",
+        "@io_k8s_apimachinery//pkg/api/errors",
+        "@io_k8s_apimachinery//pkg/api/meta",
+        "@io_k8s_apimachinery//pkg/apis/meta/v1:meta",
+        "@io_k8s_apimachinery//pkg/util/validation",
+        "@io_k8s_client_go//kubernetes/typed/coordination/v1:coordination",
+        "@io_k8s_client_go//tools/leaderelection",
+        "@io_k8s_client_go//tools/leaderelection/resourcelock",
+        "@io_k8s_client_go//util/retry",
+        "@io_k8s_sigs_controller_runtime//pkg/client",
+    ],
+)

@@ -1,0 +1,15 @@
+load("@rules_go//go:def.bzl", "go_library")
+
+go_library(
+    name = "auth",
+    srcs = ["auth.go"],
+    importpath = "github.com/MrHachi/mongodb-operator/internal/manager/pkg/auth",
+    visibility = ["//:__subpackages__"],
+    deps = [
+        "//api/v1beta1",
+        "//internal/manager/pkg/config",
+        "@io_k8s_api//authentication/v1:authentication",
+        "@io_k8s_api//authorization/v1:authorization",
+        "@io_k8s_sigs_controller_runtime//pkg/client",
+    ],
+)

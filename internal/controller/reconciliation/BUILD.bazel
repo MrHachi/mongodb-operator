@@ -1,0 +1,12 @@
+load("@rules_go//go:def.bzl", "go_library")
+
+go_library(
+    name = "reconciliation",
+    srcs = ["error.go"],
+    importpath = "github.com/MrHachi/mongodb-operator/internal/controller/reconciliation",
+    visibility = ["//:__subpackages__"],
+    deps = [
+        "//api/v1beta1",
+        "@io_k8s_apimachinery//pkg/apis/meta/v1:meta",
+    ],
+)

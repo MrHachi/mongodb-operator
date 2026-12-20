@@ -1,0 +1,18 @@
+load("@rules_go//go:def.bzl", "go_library")
+
+go_library(
+    name = "v1beta1",
+    srcs = [
+        "groupversion_info.go",
+        "mongodb_field_getters.go",
+        "mongodb_types.go",
+        "zz_generated.deepcopy.go",
+    ],
+    importpath = "github.com/MrHachi/mongodb-operator/api/v1beta1",
+    visibility = ["//visibility:public"],
+    deps = [
+        "@io_k8s_apimachinery//pkg/apis/meta/v1:meta",
+        "@io_k8s_apimachinery//pkg/runtime",
+        "@io_k8s_apimachinery//pkg/runtime/schema",
+    ],
+)

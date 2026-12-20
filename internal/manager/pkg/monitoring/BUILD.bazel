@@ -1,0 +1,16 @@
+load("@rules_go//go:def.bzl", "go_library")
+
+go_library(
+    name = "monitoring",
+    srcs = [
+        "conditions.go",
+        "monitoring.go",
+    ],
+    importpath = "github.com/MrHachi/mongodb-operator/internal/manager/pkg/monitoring",
+    visibility = ["//:__subpackages__"],
+    deps = [
+        "//api/v1beta1",
+        "//internal/mongodb",
+        "@io_k8s_apimachinery//pkg/apis/meta/v1:meta",
+    ],
+)
