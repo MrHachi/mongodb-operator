@@ -31,3 +31,6 @@ go.work
 
 # Delta IDE
 .delta/*
+
+# Bazel
+bazel-*
