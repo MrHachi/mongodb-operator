@@ -5,6 +5,8 @@ module(
 
 bazel_dep(name = "rules_go", version = "0.65.0")
 bazel_dep(name = "gazelle", version = "0.55.0")
+bazel_dep(name = "rules_oci", version = "2.3.5")
+bazel_dep(name = "rules_pkg", version = "1.4.0")
 
 go_sdk = use_extension(
     "@rules_go//go:extensions.bzl",
@@ -18,3 +20,18 @@ go_deps = use_extension(
 )
 go_deps.from_file(go_mod = "//:go.mod")
 use_repo(go_deps, "com_github_go_chi_chi_v5", "com_github_onsi_ginkgo_v2", "com_github_onsi_gomega", "io_k8s_api", "io_k8s_apimachinery", "io_k8s_client_go", "io_k8s_sigs_controller_runtime", "org_mongodb_go_mongo_driver")
+
+oci = use_extension(
+    "@rules_oci//oci:extensions.bzl",
+    "oci",
+)
+oci.pull(
+    name = "distroless_static",
+    image = "gcr.io/distroless/static",
+    platforms = [
+        "linux/amd64",
+        "linux/arm64",
+    ],
+    tag = "nonroot",
+)
+use_repo(oci, "distroless_static", "distroless_static_linux_amd64", "distroless_static_linux_arm64")
