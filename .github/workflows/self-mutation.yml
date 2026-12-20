@@ -1,0 +1,45 @@
+name: Check Self Mutation
+
+on:
+  pull_request:
+    branches:
+      - main
+
+permissions: {}
+
+env:
+  BAZELISK_VER: v1.27.0
+
+jobs:
+  check-self-mutation:
+    permissions:
+      contents: read
+    name: Check generated files on Ubuntu
+    runs-on: ubuntu-latest
+    steps:
+      - name: Clone the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - name: Install Bazelisk
+        run: go install github.com/bazelbuild/bazelisk@${BAZELISK_VER}
+      
+      - name: Check Bazelisk (gazelle)
+        run: |
+          go mod tidy
+          bazelisk mod tidy
+          bazelisk run //:gazelle
+
+      - name: Fail on self-mutation
+        run: |
+          if [[ -n "$(git status --porcelain)" ]]; then
+            git status --short
+            git diff
+            exit 1
+          fi
