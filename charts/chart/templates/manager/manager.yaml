@@ -88,7 +88,7 @@ spec:
         - {{ . }}
         {{- end }}
         command:
-        - /manager
+        - /usr/local/bin/op
         image: "{{ .Values.manager.image.repository | default "controller" }}{{- if not (contains "@" (.Values.manager.image.repository | default "controller")) }}:{{ .Values.manager.image.tag | default .Chart.AppVersion }}{{- end }}"
         {{- with .Values.manager.image.pullPolicy }}
         imagePullPolicy: {{ . }}

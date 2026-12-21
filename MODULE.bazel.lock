@@ -318,7 +318,7 @@
     "@@rules_oci+//oci:extensions.bzl%oci": {
       "general": {
         "bzlTransitiveDigest": "/W7Vktk0CzrZYQC+VU9ILXsPJYGJvcBDDYxnJxRmOKs=",
-        "usagesDigest": "NMlgOq4PhSJ6r9v57w2oCcQPKBsdlgkin1f91/3ETJ4=",
+        "usagesDigest": "EJy7CRfVvGeGBEe83t5K/2AvfFNLWMiZAXuv92v2iuM=",
         "recordedInputs": [
           "REPO_MAPPING:aspect_bazel_lib+,bazel_skylib bazel_skylib+",
           "REPO_MAPPING:aspect_bazel_lib+,bazel_tools bazel_tools",
@@ -337,23 +337,23 @@
               "www_authenticate_challenges": {},
               "scheme": "https",
               "registry": "gcr.io",
-              "repository": "distroless/static",
+              "repository": "distroless/static-debian13",
               "identifier": "nonroot",
               "platform": "linux/amd64",
               "target_name": "distroless_static_linux_amd64",
               "bazel_tags": []
             }
           },
-          "distroless_static_linux_arm64": {
+          "distroless_static_linux_arm64_v8": {
             "repoRuleId": "@@rules_oci+//oci/private:pull.bzl%oci_pull",
             "attributes": {
               "www_authenticate_challenges": {},
               "scheme": "https",
               "registry": "gcr.io",
-              "repository": "distroless/static",
+              "repository": "distroless/static-debian13",
               "identifier": "nonroot",
-              "platform": "linux/arm64",
-              "target_name": "distroless_static_linux_arm64",
+              "platform": "linux/arm64/v8",
+              "target_name": "distroless_static_linux_arm64_v8",
               "bazel_tags": []
             }
           },
@@ -364,11 +364,11 @@
               "www_authenticate_challenges": {},
               "scheme": "https",
               "registry": "gcr.io",
-              "repository": "distroless/static",
+              "repository": "distroless/static-debian13",
               "identifier": "nonroot",
               "platforms": {
                 "@@platforms//cpu:x86_64": "@distroless_static_linux_amd64",
-                "@@platforms//cpu:arm64": "@distroless_static_linux_arm64"
+                "@@platforms//cpu:arm64": "@distroless_static_linux_arm64_v8"
               },
               "bzlmod_repository": "distroless_static",
               "reproducible": true
@@ -492,7 +492,7 @@
           "explicitRootModuleDirectDeps": [
             "distroless_static",
             "distroless_static_linux_amd64",
-            "distroless_static_linux_arm64"
+            "distroless_static_linux_arm64_v8"
           ],
           "explicitRootModuleDirectDevDeps": [],
           "useAllRepos": "NO",

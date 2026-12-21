@@ -408,7 +408,7 @@ spec:
         - --leader-elect
         - --health-probe-bind-address=:8081
         command:
-        - /manager
+        - /usr/local/bin/op
         image: controller:latest
         livenessProbe:
           httpGet:

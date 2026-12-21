@@ -2,15 +2,16 @@ load("@rules_go//go:def.bzl", "go_binary", "go_library")
 load(
     "@rules_oci//oci:defs.bzl",
     "oci_image",
+    "oci_image_index",
     "oci_load",
     "oci_push",
 )
 load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
 
 go_library(
-    name = "cmd_lib",
+    name = "op_lib",
     srcs = ["main.go"],
-    importpath = "github.com/MrHachi/mongodb-operator/cmd",
+    importpath = "github.com/MrHachi/mongodb-operator/cmd/op",
     visibility = ["//visibility:private"],
     deps = [
         "//api/v1beta1",
@@ -30,14 +31,14 @@ go_library(
 )
 
 go_binary(
-    name = "cmd",
-    embed = [":cmd_lib"],
+    name = "op",
+    embed = [":op_lib"],
     visibility = ["//visibility:public"],
 )
 
 pkg_tar(
     name = "operator_layer",
-    srcs = [":cmd"],
+    srcs = [":op"],
     mode = "0755",
     package_dir = "/usr/local/bin",
 )
@@ -45,9 +46,18 @@ pkg_tar(
 oci_image(
     name = "image",
     base = "@distroless_static",
-    entrypoint = ["/usr/local/bin/cmd"],
+    entrypoint = ["/usr/local/bin/op"],
     tars = [":operator_layer"],
     user = "65532:65532",
+)
+
+oci_image_index(
+    name = "multiarch_image",
+    images = [":image"],
+    platforms = [
+        "@rules_go//go/toolchain:linux_amd64",
+        "@rules_go//go/toolchain:linux_arm64",
+    ],
 )
 
 oci_load(
@@ -58,6 +68,6 @@ oci_load(
 
 oci_push(
     name = "image_push",
-    image = ":image",
+    image = ":multiarch_image",
     repository = "ghcr.io/MrHachi/mongodb-operator",
 )

@@ -5,10 +5,12 @@
 **Single-group layout (default):**
 
 ```
-cmd/main.go                    Manager entry (registers controllers/webhooks)
+cmd/op/main.go                 Operator entry (registers controllers/webhooks)
+cmd/op/BUILD.bazel             Operator binary and OCI image targets
 api/<version>/*_types.go       CRD schemas (+kubebuilder markers)
 api/<version>/zz_generated.*   Auto-generated (DO NOT EDIT)
 internal/controller/*          Reconciliation logic
+internal/manager/cmd/imgr/     Instance-manager entry and OCI image targets
 internal/manager/*             MongoDB instance manager API code
 internal/webhook/*             Validation/defaulting (if present)
 config/crd/bases/*             Generated CRDs (DO NOT EDIT)
@@ -167,18 +169,28 @@ Tests use **Ginkgo + Gomega** (BDD style). Check `suite_test.go` for setup.
 ## Deployment Workflow
 
 ```bash
-# 1. Regenerate manifests
+# Build the operator and instance-manager OCI images
+bazel build //cmd/op:image //internal/manager/cmd/imgr:image
+
+# Load images into the local container runtime
+bazel run //cmd/op:image_load
+bazel run //internal/manager/cmd/imgr:image_load
+
+# Push versioned images to GHCR (use distinct tags in the shared repository)
+bazel run //cmd/op:image_push -- --tag v1.2.3
+bazel run //internal/manager/cmd/imgr:image_push -- --tag imgr-v1.2.3
+
+# Regenerate Kubernetes API manifests when API types or markers change
 make manifests generate
 
-# 2. Build & deploy
-export IMG=<registry>/<project>:tag
-make docker-build docker-push IMG=$IMG IMGR_IMG=$IMGR_IMG # Or: kind load docker-image $IMG --name <cluster>
+# Deploy the operator
+export IMG=ghcr.io/MrHachi/mongodb-operator:v1.2.3
 make deploy IMG=$IMG
 
-# 3. Test
+# Apply sample resources
 kubectl apply -k config/samples/
 
-# 4. Debug
+# View operator logs
 kubectl logs -n <project>-system deployment/<project>-controller-manager -c manager -f
 ```
 
@@ -326,13 +338,6 @@ helm install my-release ./<output-dir>/chart/ --namespace <ns> --create-namespac
 1. Backup any customizations in `<output-dir>/chart/values.yaml` and `<output-dir>/chart/manager/manager.yaml`
 2. Re-run: `kubebuilder edit --plugins=helm/v2-alpha --force` (use same `--output-dir` if customized)
 3. Manually restore your custom values from the backup
-
-### Publish Container Image
-
-```bash
-export IMG=<registry>/<project>:<version>
-make docker-build docker-push IMG=$IMG
-```
 
 ## References
 
