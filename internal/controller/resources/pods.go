@@ -34,6 +34,10 @@ import (
 	"github.com/MrHachi/mongodb-operator/internal/controller/reconciliation"
 )
 
+const (
+	instanceManagerImageTag = "ghcr.io/mrhachi/mongodb-operator:imgr-v0.1"
+)
+
 func (e *KubernetesResources) EnsureReplicaPod(ctx context.Context, mongodb *dbv1beta1.MongoDB, id string) (*corev1.Pod, error) {
 	log := logf.FromContext(ctx)
 	podName := fmt.Sprintf("%s-r-%s", mongodb.Name, id)
@@ -86,7 +90,7 @@ func (e *KubernetesResources) EnsureReplicaPod(ctx context.Context, mongodb *dbv
 			Containers: []corev1.Container{
 				{
 					Name:  "instance-manager",
-					Image: "ghcr.io/mrhachi/mongodb-instance-manager:v0.1",
+					Image: instanceManagerImageTag,
 					Env: []corev1.EnvVar{
 						{Name: "MONGODB_RS_NAME", Value: mongodb.Name},
 						{Name: "MONGODB_HOSTNAME", Value: podName},
