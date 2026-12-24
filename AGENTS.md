@@ -170,11 +170,11 @@ Tests use **Ginkgo + Gomega** (BDD style). Check `suite_test.go` for setup.
 
 ```bash
 # Build the operator and instance-manager OCI images
-bazel build //cmd/op:image //internal/manager/cmd/imgr:image
+bazel build //cmd/op:multiarch_image //internal/manager/cmd/imgr:multiarch_image
 
-# Load images into the local container runtime
-bazel run //cmd/op:image_load
-bazel run //internal/manager/cmd/imgr:image_load
+# Load images into the local container runtime for the selected Linux architecture
+bazel run //cmd/op:image_load_linux_arm64 # or image_load_linux_amd64
+bazel run //internal/manager/cmd/imgr:image_load_linux_arm64 # or image_load_linux_amd64
 
 # Push versioned images to GHCR (use distinct tags in the shared repository)
 bazel run //cmd/op:image_push -- --tag v1.2.3
