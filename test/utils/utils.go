@@ -157,6 +157,49 @@ func LoadImageToKindClusterWithName(name string) error {
 	return err
 }
 
+// BuildAndLoadBazelImageToKindCluster builds a Linux image tarball with Bazel,
+// loads it into Docker, and then loads it into the Kind cluster.
+func BuildAndLoadBazelImageToKindCluster(ctx context.Context, target, tarballPath, sourceImage string, kindImages ...string) error {
+	kindImage := sourceImage
+	if len(kindImages) > 0 {
+		kindImage = kindImages[0]
+	}
+
+	platform := ""
+	switch runtime.GOARCH {
+	case "amd64", "arm64":
+		platform = "@rules_go//go/toolchain:linux_" + runtime.GOARCH
+	default:
+		return fmt.Errorf("unsupported host architecture %q for Kind image build", runtime.GOARCH)
+	}
+
+	build := exec.CommandContext(ctx, "bazelisk", "build", "--platforms="+platform,
+		"--output_groups=+tarball", target)
+	if _, err := Run(build); err != nil {
+		return fmt.Errorf("build Linux image tarball %s: %w", target, err)
+	}
+
+	projectDir, err := GetProjectDir()
+	if err != nil {
+		return fmt.Errorf("find project directory: %w", err)
+	}
+	imageTarball := filepath.Join(projectDir, tarballPath)
+	load := exec.CommandContext(ctx, "docker", "load", "-i", imageTarball)
+	if _, err := Run(load); err != nil {
+		return fmt.Errorf("load image tarball %s into Docker: %w", imageTarball, err)
+	}
+	if sourceImage != kindImage {
+		tag := exec.CommandContext(ctx, "docker", "tag", sourceImage, kindImage)
+		if _, err := Run(tag); err != nil {
+			return fmt.Errorf("tag Docker image %s as %s: %w", sourceImage, kindImage, err)
+		}
+	}
+	if err := LoadImageToKindClusterWithName(kindImage); err != nil {
+		return fmt.Errorf("load image %s into Kind: %w", kindImage, err)
+	}
+	return nil
+}
+
 // CreateMongoDBTestNamespace replaces any leftover namespace and returns its cleanup.
 func CreateMongoDBTestNamespace(namespace string) (func() error, error) {
 	cmd := exec.Command("kubectl", "delete", "namespace", namespace,
@@ -371,50 +414,6 @@ func PartitionMongoDBPeers(
 		installed++
 	}
 	return cleanup, nil
-}
-
-// EnableInstanceManagerDebugLogs switches the Pod to a DEBUG-enabled instance-manager image.
-func EnableInstanceManagerDebugLogs(ctx context.Context, namespace, pod, baseImage string) error {
-	const debugImage = "ghcr.io/mrhachi/mongodb-instance-manager:e2e-debug"
-
-	build := exec.CommandContext(ctx, "docker", "build", "-t", debugImage, "-f", "-", ".")
-	build.Stdin = strings.NewReader(fmt.Sprintf("FROM %s\nENV LOG_LEVEL=DEBUG\n", baseImage))
-	if _, err := Run(build); err != nil {
-		return fmt.Errorf("build DEBUG instance-manager image: %w", err)
-	}
-	if err := LoadImageToKindClusterWithName(debugImage); err != nil {
-		return fmt.Errorf("load DEBUG instance-manager image: %w", err)
-	}
-
-	containerID := func(ctx context.Context) (string, error) {
-		id, err := Run(exec.CommandContext(ctx, "kubectl", "get", "pod", pod, "-n", namespace,
-			"-o", "jsonpath={.status.containerStatuses[?(@.name=='instance-manager')].containerID}"))
-		return strings.TrimSpace(id), err
-	}
-	previousID, err := containerID(ctx)
-	if err != nil {
-		return fmt.Errorf("read instance-manager container ID: %w", err)
-	}
-	if previousID == "" {
-		return fmt.Errorf("pod %s/%s has no instance-manager container ID", namespace, pod)
-	}
-
-	if _, err := Run(exec.CommandContext(ctx, "kubectl", "set", "image", "-n", namespace,
-		"pod/"+pod, "instance-manager="+debugImage)); err != nil {
-		return fmt.Errorf("set DEBUG instance-manager image: %w", err)
-	}
-
-	var lastReadErr error
-	err = wait.PollUntilContextTimeout(ctx, time.Second, 2*time.Minute, true, func(ctx context.Context) (bool, error) {
-		id, err := containerID(ctx)
-		lastReadErr = err
-		return err == nil && id != "" && id != previousID, nil
-	})
-	if err != nil {
-		return fmt.Errorf("wait for DEBUG instance-manager container in pod %s/%s: %w",
-			namespace, pod, errors.Join(err, lastReadErr))
-	}
-	return nil
 }
 
 // GetNonEmptyLines converts given command output string into individual objects

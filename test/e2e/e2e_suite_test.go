@@ -19,9 +19,9 @@ limitations under the License.
 package e2e
 
 import (
+	"context"
 	"fmt"
 	"os"
-	"os/exec"
 	"testing"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -31,10 +31,12 @@ import (
 )
 
 var (
-	// managerImage is the manager image to be built and loaded for testing.
-	managerImage = "ghcr.io/mrhachi/mongodb-operator:v0.0.1"
+	// operatorImage is the operator image to be built and loaded for testing.
+	operatorImage = "mongodb-operator:dev"
+
 	// instanceManagerImage is the instance-manager image to be built and loaded for testing.
-	instanceManagerImage = "ghcr.io/mrhachi/mongodb-instance-manager:v0.1"
+	instanceManagerImage = "ghcr.io/mrhachi/mongodb-operator:imgr-v0.1"
+
 	// shouldCleanupCertManager tracks whether CertManager was installed by this suite.
 	shouldCleanupCertManager = false
 )
@@ -54,18 +56,17 @@ func TestE2E(t *testing.T) {
 var _ = SynchronizedBeforeSuite(func() {
 	configureKubectlKubeRC()
 
-	By("building the manager image")
-	cmd := exec.Command("make", "docker-build", fmt.Sprintf("IMG=%s", managerImage), fmt.Sprintf("IMGR_IMG=%s", instanceManagerImage))
-	_, err := utils.Run(cmd)
-	ExpectWithOffset(1, err).NotTo(HaveOccurred(), "Failed to build the manager image")
+	By("building and loading the operator image on Kind")
+	err := utils.BuildAndLoadBazelImageToKindCluster(context.Background(),
+		"//cmd/op:image_load", "bazel-bin/cmd/op/image_load/tarball.tar", operatorImage)
+	ExpectWithOffset(1, err).NotTo(HaveOccurred(), "Failed to build and load the operator image")
 
-	By("loading the manager image on Kind")
-	err = utils.LoadImageToKindClusterWithName(managerImage)
-	ExpectWithOffset(1, err).NotTo(HaveOccurred(), "Failed to load the manager image into Kind")
-
-	By("loading the instance-manager image on Kind")
-	err = utils.LoadImageToKindClusterWithName(instanceManagerImage)
-	ExpectWithOffset(1, err).NotTo(HaveOccurred(), "Failed to load the instance-manager image into Kind")
+	By("building and loading the debug instance-manager image on Kind")
+	err = utils.BuildAndLoadBazelImageToKindCluster(context.Background(),
+		"//internal/manager/cmd/imgr:debug_image_load",
+		"bazel-bin/internal/manager/cmd/imgr/debug_image_load/tarball.tar",
+		"mongodb-operator:imgr-debug", instanceManagerImage)
+	ExpectWithOffset(1, err).NotTo(HaveOccurred(), "Failed to build and load the instance-manager image")
 
 	setupCertManager()
 	setupManager()

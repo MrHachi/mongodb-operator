@@ -52,9 +52,6 @@ var _ = Describe("Instance-manager leadership", func() {
 			testNamespace, clusterName, "Ready", "False", "NotProgressing", 10*time.Minute,
 		)).To(Succeed())
 
-		By("enabling DEBUG in a test image of the instance manager")
-		Expect(utils.EnableInstanceManagerDebugLogs(ctx, testNamespace, podName, instanceManagerImage)).To(Succeed())
-
 		scheme := runtime.NewScheme()
 		Expect(dbv1beta1.AddToScheme(scheme)).To(Succeed())
 		config, err := clientcmd.NewNonInteractiveDeferredLoadingClientConfig(
@@ -65,7 +62,7 @@ var _ = Describe("Instance-manager leadership", func() {
 		Expect(err).NotTo(HaveOccurred())
 
 		key := client.ObjectKey{Namespace: testNamespace, Name: clusterName}
-		By("waiting for the debug-enabled instance manager to become leader")
+		By("waiting for the specified instance manager to become leader")
 		Eventually(ctx, func(g Gomega) {
 			logs, err := leadershipWriteLogs(ctx, testNamespace, podName)
 			g.Expect(err).NotTo(HaveOccurred())
@@ -137,13 +134,6 @@ var _ = Describe("Instance-manager leadership", func() {
 		Expect(utils.WaitForMongoDBStatus(
 			namespace, clusterName, "Ready", "False", "NotProgressing", 10*time.Minute,
 		)).To(Succeed())
-
-		By("enabling DEBUG level logging on all three reporter candidates")
-		for _, suffix := range []string{"a", "b", "c"} {
-			Expect(utils.EnableInstanceManagerDebugLogs(
-				ctx, namespace, clusterName+"-r-"+suffix, instanceManagerImage,
-			)).To(Succeed())
-		}
 
 		kubeClient := newLeadershipTestClient()
 
