@@ -33,6 +33,7 @@ go_library(
 go_binary(
     name = "op",
     embed = [":op_lib"],
+    pure = "on",
     visibility = ["//visibility:public"],
 )
 

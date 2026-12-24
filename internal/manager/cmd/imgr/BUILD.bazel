@@ -31,6 +31,7 @@ go_library(
 go_binary(
     name = "imgr",
     embed = [":imgr_lib"],
+    pure = "on",
     visibility = ["//:__subpackages__"],
 )
 
@@ -49,6 +50,12 @@ oci_image(
     user = "65532:65532",
 )
 
+oci_image(
+    name = "debug_image",
+    base = ":image",
+    env = {"LOG_LEVEL": "debug"},
+)
+
 oci_image_index(
     name = "multiarch_image",
     images = [":image"],
@@ -62,6 +69,12 @@ oci_load(
     name = "image_load",
     image = ":image",
     repo_tags = ["mongodb-operator:imgr-dev"],
+)
+
+oci_load(
+    name = "debug_image_load",
+    image = ":debug_image",
+    repo_tags = ["mongodb-operator:imgr-debug"],
 )
 
 oci_push(
