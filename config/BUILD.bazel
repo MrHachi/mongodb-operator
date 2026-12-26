@@ -1,0 +1,22 @@
+load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
+load("//:kustomize.bzl", "kustomize_alias")
+
+kustomize_alias(name = "kustomize")
+
+genrule(
+    name = "crds",
+    srcs = glob([
+        "crd/**/*.yaml",
+    ]),
+    outs = ["crds.yaml"],
+    cmd = "$(execpath :kustomize) build --load-restrictor=LoadRestrictionsNone config/crd > \"$@\"",
+    tools = [":kustomize"],
+)
+
+sh_binary(
+    name = "install",
+    srcs = ["install.sh"],
+    data = [":crds"],
+    use_bash_launcher = True,
+    deps = ["@rules_shell//shell/runfiles"],
+)
